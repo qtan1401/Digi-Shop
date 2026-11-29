@@ -119,6 +119,16 @@ const login = async (req, res) => {
     }
 };
 
+const loginAdmin = async (req, res) => {
+    try {
+        const result = await authService.loginAdminPassword(req.body || {});
+        setSessionCookies(res, result.session);
+        return res.json({ success: true, data: successUser(result) });
+    } catch (error) {
+        return sendError(res, error);
+    }
+};
+
 const loginGoogle = async (req, res) => {
     try {
         const result = await authService.loginGoogle(req.body || {});
@@ -228,6 +238,7 @@ module.exports = {
     verifyEmail,
     resendVerification,
     login,
+    loginAdmin,
     loginGoogle,
     refresh,
     logout,

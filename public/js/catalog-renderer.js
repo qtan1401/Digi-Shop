@@ -50,7 +50,7 @@
         const badge = stockBadge(stock);
         const variantCount = Number(product.variantCount) || 0;
         const typeLabel = product.category?.name || categoryLabels[product.category?.slug || product.deviceType] || product.deviceType;
-        const action = options.canPurchase === false ? '<span class="product-card__role-note">Tài khoản Admin chỉ xem catalog.</span>' : `<a href="${href}" class="ui-btn ui-btn--outline ui-btn--card">Chọn phiên bản</a>`;
+        const action = `<a href="${href}" class="ui-btn ui-btn--outline ui-btn--card">Chọn phiên bản</a>`;
         return `<article class="product-card"><div class="product-card__media"><a href="${href}" tabindex="-1" aria-hidden="true" class="product-card__image-link"><img src="${escapeHtml(product.image)}" alt="" class="product-card__image${stock <= 0 ? " product-card__image--out" : ""}"></a>${badge ? `<span class="product-card__badge">${badge}</span>` : ""}</div><div class="product-card__body"><p class="product-card__metadata">${escapeHtml(product.brand)} · ${escapeHtml(typeLabel)}</p><h3 class="product-card__name"><a href="${href}" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</a></h3><p class="product-card__price">${formatPriceRange(product.price, product.priceMax)}</p>${renderCardMeta(variantCount, product)}</div>${action}</article>`;
     };
     const skeletonBar = (cls) => `<div class="skeleton ${cls}"></div>`;

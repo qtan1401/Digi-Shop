@@ -204,6 +204,51 @@ const requireGoogleCsrf = (req, res, next) => {
     return next();
 };
 
+const STOREFRONT_HTML_PATHS = new Set([
+    "/",
+    "/index.html",
+    "/catalog.html",
+    "/product_info.html",
+    "/cart.html",
+    "/checkouts.html",
+    "/orders.html",
+    "/profile.html",
+    "/auth.html",
+    "/recover.html",
+    "/reset-password.html",
+    "/verify-email.html",
+    "/403.html"
+]);
+
+const STOREFRONT_HTML_PREFIXES = ["/danh-muc/", "/hang/", "/the/"];
+
+const STOREFRONT_API_PREFIXES = [
+    "/api/products",
+    "/api/landing",
+    "/api/catalog",
+    "/api/cart",
+    "/api/checkout",
+    "/api/vouchers",
+    "/api/guest",
+    "/api/addresses",
+    "/api/profile"
+];
+
+const matchesPrefix = (pathname, prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+const blockAdminFromStorefront = (req, res, next) => {
+    if (req.user?.role !== "admin") return next();
+    const pathname = req.path || "/";
+    if (STOREFRONT_API_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix))) {
+        return sendMiddlewareError(res, 403, "ADMIN_STOREFRONT_BLOCKED", "Tài khoản quản trị chỉ được phép hoạt động trong cổng quản trị.");
+    }
+    if ((req.method === "GET" || req.method === "HEAD")
+        && (STOREFRONT_HTML_PATHS.has(pathname) || STOREFRONT_HTML_PREFIXES.some((prefix) => pathname.startsWith(prefix)))) {
+        return res.redirect(302, "/admin/app");
+    }
+    return next();
+};
+
 module.exports = {
     parseCookies,
     ensureCsrfCookie,
@@ -213,5 +258,6 @@ module.exports = {
     requireRoleOrGuestToken,
     requireCsrf,
     requireGoogleCsrf,
-    rateLimitAuth
+    rateLimitAuth,
+    blockAdminFromStorefront
 };

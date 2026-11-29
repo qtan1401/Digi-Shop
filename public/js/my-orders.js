@@ -346,7 +346,7 @@
         if (!gated) return;
         el.gate.innerHTML = st.auth === "guest"
             ? `<div class="mo-state mo-state--page"><h2 class="mo-state__h" id="mo-gate-title">Đăng nhập để xem đơn hàng</h2><p class="mo-state__text">Đơn bạn đã đặt sẽ hiện ở đây sau khi đăng nhập.</p><a href="${e(window.DigiAuth?.loginUrl?.() || "/auth.html?tab=login")}" class="ui-btn ui-btn--primary">Đăng nhập</a></div>`
-            : `<div class="mo-state mo-state--page"><h2 class="mo-state__h" id="mo-gate-title">Tài khoản quản trị không có đơn mua hàng</h2><p class="mo-state__text">Đơn của khách được quản lý tại trang quản trị.</p><a href="/admin.html" class="ui-btn ui-btn--primary">Về quản trị</a></div>`;
+            : `<div class="mo-state mo-state--page"><h2 class="mo-state__h" id="mo-gate-title">Tài khoản quản trị không có đơn mua hàng</h2><p class="mo-state__text">Đơn của khách được quản lý tại trang quản trị.</p><a href="/admin/app" class="ui-btn ui-btn--primary">Về quản trị</a></div>`;
     };
 
     // ---------- focus ----------

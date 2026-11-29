@@ -272,7 +272,7 @@ const renderForbidden = () => {
             <h2>Admin không thể thanh toán</h2>
             <p>Checkout chỉ dành cho tài khoản User. Dữ liệu mua hàng không được hiển thị cho Admin.</p>
             <div class="checkout-auth-forbidden__actions">
-                <a class="btn btn--primary" href="/admin.html">Về quản trị</a>
+                <a class="btn btn--primary" href="/admin/app">Về quản trị</a>
                 <a class="btn btn--secondary" href="/">Mở storefront</a>
             </div>
         </div>`;

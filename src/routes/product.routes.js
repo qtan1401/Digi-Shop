@@ -25,7 +25,7 @@ const requireCustomerWhenSignedIn = (req, res, next) => (req.user ? requireRole(
 
 // Product reviews. "/mine" is the caller's own review; only customers (role user) may edit or delete it.
 router.get("/:id/reviews", reviewController.list);
-router.get("/:id/reviews/mine", requireRole("user", "admin"), reviewController.getMine);
+router.get("/:id/reviews/mine", requireRole("user"), reviewController.getMine);
 router.post("/:id/reviews", limitGuests, requireCustomerWhenSignedIn, requireCsrf, reviewController.create);
 router.put("/:id/reviews/mine", requireRole("user"), requireCsrf, reviewController.updateMine);
 router.delete("/:id/reviews/mine", requireRole("user"), requireCsrf, reviewController.removeMine);

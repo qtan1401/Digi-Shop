@@ -134,9 +134,14 @@
         try {
             return await window.DigiAuth.api(url, options);
         } catch (error) {
-            if (error.status === 401 || error.status === 403) {
-                const redirect = error.code === "PASSWORD_CHANGE_REQUIRED" ? "/profile.html?force=1" : `/403.html?context=admin`;
-                window.location.assign(redirect);
+            if (error.status === 401) {
+                window.location.replace("/admin");
+            } else if (error.status === 403) {
+                if (error.code === "PASSWORD_CHANGE_REQUIRED") {
+                    window.location.hash = "#/bao-mat";
+                } else {
+                    window.location.replace("/403.html?context=admin");
+                }
             }
             throw error;
         }
@@ -1220,11 +1225,65 @@
     };
     $$("#product-form select").forEach(enhanceSelect);
 
+    const initAdminSecurityForm = (forceChange) => {
+        const form = $("#admin-security-password-form");
+        const feedback = $("#admin-security-feedback");
+        const banner = $("#admin-security-force-banner");
+        if (banner) banner.hidden = !forceChange;
+        if (!form) return;
+        const setError = (field, message) => {
+            const node = form.querySelector(`[data-sec-error="${field}"]`);
+            if (node) node.textContent = message || "";
+            const input = form.querySelector(`[name="${field}"]`);
+            if (input) input.setAttribute("aria-invalid", message ? "true" : "false");
+        };
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            ["currentPassword", "newPassword", "confirmPassword"].forEach((field) => setError(field, ""));
+            if (feedback) { feedback.hidden = true; feedback.textContent = ""; }
+            const currentPassword = form.currentPassword.value;
+            const newPassword = form.newPassword.value;
+            const confirmPassword = form.confirmPassword.value;
+            let invalid = false;
+            if (!currentPassword) { setError("currentPassword", "Nhập mật khẩu hiện tại."); invalid = true; }
+            if (newPassword.length < 6) { setError("newPassword", "Mật khẩu mới phải có ít nhất 6 ký tự."); invalid = true; }
+            if (newPassword !== confirmPassword) { setError("confirmPassword", "Mật khẩu nhập lại chưa khớp."); invalid = true; }
+            if (invalid) { form.querySelector('[aria-invalid="true"]')?.focus(); return; }
+            const btn = $("#admin-sec-submit");
+            if (btn) btn.disabled = true;
+            try {
+                await window.DigiAuth.api("/api/auth/change-password", { method: "POST", body: { currentPassword, newPassword } });
+                form.reset();
+                if (banner) banner.hidden = true;
+                showToast("Đã cập nhật mật khẩu quản trị.");
+                if (feedback) {
+                    feedback.className = "admin-feedback admin-feedback--success";
+                    feedback.textContent = "Mật khẩu đã được thay đổi thành công.";
+                    feedback.hidden = false;
+                }
+                if (forceChange) window.location.replace("/admin/app#/tong-quan");
+            } catch (error) {
+                if (feedback) {
+                    feedback.className = "admin-feedback admin-feedback--error";
+                    feedback.textContent = error.message || "Không thể đổi mật khẩu.";
+                    feedback.hidden = false;
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+    };
+
     const bootAdmin = async () => {
         const current = await (window.DigiAuth?.ready || Promise.resolve({ authenticated: false }));
-        if (!current.authenticated) { window.location.assign("/403.html?context=admin"); return; }
-        if (current.user?.role !== "admin") { window.location.assign("/403.html?context=admin"); return; }
-        if (current.user.forcePasswordChange) { window.location.assign("/profile.html?force=1"); return; }
+        if (!current.authenticated) { window.location.replace("/admin"); return; }
+        if (current.user?.role !== "admin") { window.location.replace("/403.html?context=admin"); return; }
+        initAdminSecurityForm(Boolean(current.user.forcePasswordChange));
+        if (current.user.forcePasswordChange) {
+            window.location.hash = "#/bao-mat";
+            resolveReady(current);
+            return;
+        }
         initAdminAccountForm();
         readQuery();
         applyStateToControls();

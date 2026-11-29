@@ -26,7 +26,7 @@ const startAdminApp = (state) => {
             if (server) await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
         },
         /** who = [id, role] for a session, undefined for anonymous. `body` is JSON-encoded. */
-        call(method, path, { as, body, version = 1, csrf = true } = {}) {
+        call(method, path, { as, body, version = 1, csrf = true, redirect = "follow" } = {}) {
             const headers = { Origin: process.env.APP_ORIGIN, "Content-Type": "application/json" };
             const cookies = [];
             if (as) {
@@ -35,7 +35,7 @@ const startAdminApp = (state) => {
             }
             if (csrf) { cookies.push("__Host-csrf_token=csrf-1"); headers["X-CSRF-Token"] = "csrf-1"; }
             if (cookies.length) headers.Cookie = cookies.join("; ");
-            return fetch(`${baseUrl}${path}`, { method, headers, body: body === undefined || method === "GET" ? undefined : JSON.stringify(body) });
+            return fetch(`${baseUrl}${path}`, { method, headers, redirect, body: body === undefined || method === "GET" ? undefined : JSON.stringify(body) });
         },
         async json(method, path, options) {
             const response = await harness.call(method, path, options);

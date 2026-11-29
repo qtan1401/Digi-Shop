@@ -19,7 +19,8 @@
         "nguoi-dung": { title: "Người dùng" },
         "voucher": { title: "Voucher" },
         "danh-gia": { title: "Đánh giá", extra: true },
-        "tai-khoan": { title: "Tài khoản", extra: true }
+        "tai-khoan": { title: "Tài khoản & Nhật ký", extra: true },
+        "bao-mat": { title: "Bảo mật" }
     };
     let extras = false;
     const available = (key) => Boolean(VIEWS[key]) && (!VIEWS[key].extra || extras);

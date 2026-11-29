@@ -506,7 +506,7 @@ const completeLogin = async (session) => {
         _authSession = { authenticated: true, user };
         _accountItems = [];
         CartService.updateBadge();
-        window.location.assign("/admin.html");
+        window.location.assign("/admin/app");
         return { ok: true, role: "admin" };
     }
 

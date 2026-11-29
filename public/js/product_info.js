@@ -141,8 +141,6 @@ const loadProductInfo = async () => {
         const product = data.data;
         const variants = product.variants || [];
         let selectedVariant = variants.find((variant) => variant.stock > 0) || variants[0] || null;
-        const authState = await (window.DigiAuth?.ready || Promise.resolve({ authenticated: false }));
-        const canPurchase = authState.user?.role !== "admin";
         const { paragraphs, groups } = parseProductDescription(product.description);
         const variantImage = (variant) => variant?.image || product.image || "";
         // Ảnh trong gallery theo thứ tự: ảnh chính, ảnh theo phiên bản, rồi ảnh thư viện (không gắn phiên bản nào).
@@ -225,13 +223,10 @@ const loadProductInfo = async () => {
                     <div class="product-info__sku">SKU: <strong id="variant-sku">${escapeHtml(selectedVariant?.sku || "—")}</strong></div>
                     <div id="variant-stock">${createStockInfo(selectedVariant?.stock || 0)}</div>
                     <div class="product-info__actions">
-                        ${!canPurchase
-                            ? `<span class="product-card__role-note">Tài khoản Admin chỉ xem catalog.</span>`
-                            : `<a href="#" class="btn btn--primary" id="buy-now-link" ${selectedVariant?.stock > 0 ? "" : "aria-disabled=\"true\""}>Mua ngay</a>
-                               <button class="btn btn--secondary btn--add-cart" id="btn-add-cart" type="button" ${selectedVariant?.stock > 0 ? "" : "disabled"}>
-                                   Thêm vào giỏ
-                               </button>`
-                        }
+                        <a href="#" class="btn btn--primary" id="buy-now-link" ${selectedVariant?.stock > 0 ? "" : "aria-disabled=\"true\""}>Mua ngay</a>
+                        <button class="btn btn--secondary btn--add-cart" id="btn-add-cart" type="button" ${selectedVariant?.stock > 0 ? "" : "disabled"}>
+                            Thêm vào giỏ
+                        </button>
                     </div>
                 </div>
             </div>`;

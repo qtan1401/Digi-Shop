@@ -8,6 +8,7 @@ router.post("/register", rateLimitAuth("register"), requireCsrf, controller.regi
 router.post("/verify-email", requireCsrf, controller.verifyEmail);
 router.post("/resend-verification", rateLimitAuth("resend"), requireCsrf, controller.resendVerification);
 router.post("/login", rateLimitAuth("login"), requireCsrf, controller.login);
+router.post("/admin/login", rateLimitAuth("login"), requireCsrf, controller.loginAdmin);
 router.post("/google", rateLimitAuth("login"), requireGoogleCsrf, controller.loginGoogle);
 router.post("/refresh", rateLimitAuth("refresh"), requireCsrf, controller.refresh);
 router.post("/logout", requireCsrf, controller.logout);

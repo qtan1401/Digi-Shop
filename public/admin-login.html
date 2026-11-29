@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="description" content="Cổng đăng nhập quản trị hệ thống NodeShop Backoffice">
+    <title>Đăng nhập Quản trị — NodeShop Admin</title>
+    <link rel="stylesheet" href="/css/styles.css">
+    <link rel="stylesheet" href="/css/admin-login.css">
+</head>
+<body class="admin-auth-body">
+    <div class="admin-auth-layout">
+        <!-- Cột thương hiệu Backoffice (tách biệt hoàn toàn với trang bán hàng) -->
+        <aside class="admin-auth-brand" aria-label="Thông tin cổng quản trị">
+            <div class="admin-auth-brand__top">
+                <div class="admin-auth-logo">
+                    <span class="admin-auth-logo__mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+                    </span>
+                    <div class="admin-auth-logo__text">
+                        <strong>NodeShop</strong>
+                        <span>ADMIN PORTAL</span>
+                    </div>
+                </div>
+                <span class="admin-auth-env">Backoffice · Nội bộ</span>
+            </div>
+
+            <div class="admin-auth-brand__body">
+                <h1>Không gian vận hành<br>tập trung &amp; độc lập.</h1>
+                <p>Khu vực riêng biệt dành cho đội ngũ quản trị NodeShop. Phiên quản trị được cách ly hoàn toàn khỏi trang mua sắm của khách hàng.</p>
+                <ul class="admin-auth-pillars">
+                    <li>
+                        <span class="admin-auth-pillars__dot" aria-hidden="true"></span>
+                        <div>
+                            <strong>Danh mục &amp; Tồn kho</strong>
+                            <span>Quản lý sản phẩm, biến thể SKU, giá vốn và thư viện ảnh</span>
+                        </div>
+                    </li>
+                    <li>
+                        <span class="admin-auth-pillars__dot" aria-hidden="true"></span>
+                        <div>
+                            <strong>Vận hành Đơn hàng</strong>
+                            <span>Theo dõi thanh toán, cập nhật trạng thái và duyệt voucher</span>
+                        </div>
+                    </li>
+                    <li>
+                        <span class="admin-auth-pillars__dot" aria-hidden="true"></span>
+                        <div>
+                            <strong>Báo cáo Doanh thu &amp; Lợi nhuận</strong>
+                            <span>Số liệu theo kỳ UTC+7, tài khoản khách và nhật ký kiểm toán</span>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+
+            <footer class="admin-auth-brand__foot">
+                <span>Phiên bảo vệ bằng HttpOnly Cookie &amp; CSRF</span>
+                <span>© 2026 NodeShop</span>
+            </footer>
+        </aside>
+
+        <!-- Cột biểu mẫu đăng nhập & đổi mật khẩu bắt buộc -->
+        <main class="admin-auth-stage">
+            <div class="admin-auth-card" id="admin-login-card">
+                <div class="admin-auth-card__mobile-brand">
+                    <span class="admin-auth-logo__mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+                    </span>
+                    <strong>NodeShop <span>Admin</span></strong>
+                </div>
+
+                <!-- Bước 1: Đăng nhập Quản trị -->
+                <section id="admin-signin-panel" aria-labelledby="admin-signin-title">
+                    <header class="admin-auth-card__head">
+                        <p class="admin-auth-kicker">Xác thực quản trị viên</p>
+                        <h2 id="admin-signin-title">Đăng nhập cổng quản trị</h2>
+                        <p class="admin-auth-subtitle">Sử dụng tài khoản Admin được cấp để vào trang quản lý.</p>
+                    </header>
+
+                    <div class="admin-auth-alert" id="admin-login-alert" role="alert" aria-live="polite" hidden></div>
+
+                    <form id="admin-login-form" class="admin-auth-form" novalidate>
+                        <div class="admin-auth-field">
+                            <label for="admin-identifier">Tên đăng nhập hoặc Email</label>
+                            <input
+                                id="admin-identifier"
+                                name="identifier"
+                                type="text"
+                                autocomplete="username"
+                                placeholder="admin"
+                                required
+                                aria-describedby="admin-identifier-error"
+                            >
+                            <span class="admin-auth-field__error" id="admin-identifier-error" data-error-for="identifier" aria-live="polite"></span>
+                        </div>
+
+                        <div class="admin-auth-field">
+                            <label for="admin-password">Mật khẩu</label>
+                            <div class="admin-auth-password">
+                                <input
+                                    id="admin-password"
+                                    name="password"
+                                    type="password"
+                                    autocomplete="current-password"
+                                    minlength="6"
+                                    placeholder="Nhập mật khẩu quản trị"
+                                    required
+                                    aria-describedby="admin-password-error"
+                                >
+                                <button
+                                    type="button"
+                                    class="admin-auth-password__toggle"
+                                    data-toggle-password="admin-password"
+                                    aria-label="Hiện mật khẩu"
+                                    aria-pressed="false"
+                                >Hiện</button>
+                            </div>
+                            <span class="admin-auth-field__error" id="admin-password-error" data-error-for="password" aria-live="polite"></span>
+                        </div>
+
+                        <label class="admin-auth-remember">
+                            <input id="admin-remember" name="remember" type="checkbox">
+                            <span>Duy trì phiên làm việc trên thiết bị này</span>
+                        </label>
+
+                        <button type="submit" class="admin-auth-submit" id="admin-login-submit">
+                            <span>Vào cổng quản trị</span>
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                        </button>
+                    </form>
+                </section>
+
+                <!-- Bước 2 (nếu cần): Đổi mật khẩu bắt buộc lần đầu ngay tại /admin -->
+                <section id="admin-force-password-panel" aria-labelledby="admin-force-title" hidden>
+                    <header class="admin-auth-card__head">
+                        <p class="admin-auth-kicker admin-auth-kicker--warn">Yêu cầu bảo mật</p>
+                        <h2 id="admin-force-title">Đổi mật khẩu lần đầu</h2>
+                        <p class="admin-auth-subtitle">Tài khoản quản trị mới cần cập nhật mật khẩu cá nhân trước khi truy cập dữ liệu.</p>
+                    </header>
+
+                    <div class="admin-auth-alert" id="admin-force-alert" role="alert" aria-live="polite" hidden></div>
+
+                    <form id="admin-force-password-form" class="admin-auth-form" novalidate>
+                        <div class="admin-auth-field">
+                            <label for="admin-current-password">Mật khẩu tạm thời hiện tại</label>
+                            <input
+                                id="admin-current-password"
+                                name="currentPassword"
+                                type="password"
+                                autocomplete="current-password"
+                                required
+                                aria-describedby="admin-current-password-error"
+                            >
+                            <span class="admin-auth-field__error" id="admin-current-password-error" data-force-error="currentPassword" aria-live="polite"></span>
+                        </div>
+
+                        <div class="admin-auth-field">
+                            <label for="admin-new-password">Mật khẩu mới</label>
+                            <input
+                                id="admin-new-password"
+                                name="newPassword"
+                                type="password"
+                                autocomplete="new-password"
+                                minlength="6"
+                                placeholder="Ít nhất 6 ký tự"
+                                required
+                                aria-describedby="admin-new-password-error"
+                            >
+                            <span class="admin-auth-field__error" id="admin-new-password-error" data-force-error="newPassword" aria-live="polite"></span>
+                        </div>
+
+                        <div class="admin-auth-field">
+                            <label for="admin-confirm-password">Nhập lại mật khẩu mới</label>
+                            <input
+                                id="admin-confirm-password"
+                                name="confirmPassword"
+                                type="password"
+                                autocomplete="new-password"
+                                minlength="6"
+                                required
+                                aria-describedby="admin-confirm-password-error"
+                            >
+                            <span class="admin-auth-field__error" id="admin-confirm-password-error" data-force-error="confirmPassword" aria-live="polite"></span>
+                        </div>
+
+                        <button type="submit" class="admin-auth-submit" id="admin-force-submit">
+                            <span>Cập nhật mật khẩu &amp; Tiếp tục</span>
+                        </button>
+                    </form>
+                </section>
+
+                <p class="admin-auth-footnote">
+                    Đây là khu vực quản trị nội bộ. Nếu bạn gặp sự cố đăng nhập, vui lòng liên hệ quản trị viên cấp cao.
+                </p>
+            </div>
+        </main>
+    </div>
+
+    <script src="/js/auth.js"></script>
+    <script src="/js/admin-login.js"></script>
+</body>
+</html>

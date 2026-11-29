@@ -282,8 +282,8 @@ test("administrators and anonymous callers cannot write reviews", async () => {
     assert.equal(anonymous.status, 401);
     const anonymousMine = await call("GET", "/api/products/1/reviews/mine");
     assert.equal(anonymousMine.status, 401);
-    const adminMine = await (await call("GET", "/api/products/1/reviews/mine", { as: ADMIN })).json();
-    assert.equal(adminMine.data.eligible, false);
+    const adminMine = await call("GET", "/api/products/1/reviews/mine", { as: ADMIN });
+    assert.equal(adminMine.status, 403);
     assert.equal(reviews.length, 0);
 });
 

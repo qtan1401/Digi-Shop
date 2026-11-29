@@ -233,31 +233,45 @@ function createAuthService({ authRepository = repository, mailer, googleVerifier
         const normalizedIdentifier = normalizeEmail(identifier);
         const normalizedUsername = normalizeUsername(identifier);
         const user = await authRepository.findUserByIdentifier(normalizedIdentifier || normalizedUsername);
-        if (!user || !user.passwordHash) {
+        if (!user || !user.passwordHash || user.role !== "user") {
             await argon2.verify(DUMMY_HASH, typeof password === "string" ? password : "").catch(() => false);
             throw new AuthError("INVALID_CREDENTIALS", "Invalid credentials", 401);
         }
-        if (user.role === "user" && user.passwordLockedAt) {
+        if (user.passwordLockedAt) {
             throw new AuthError("PASSWORD_LOCKED", "Password login is locked", 423);
         }
         const passwordMatches = await argon2.verify(user.passwordHash, typeof password === "string" ? password : "").catch(() => false);
         if (!passwordMatches) {
-            if (user.role === "user") {
-                const incremented = await authRepository.incrementFailedPasswordAttempts(user.id);
-                if (incremented) {
-                    const latest = await authRepository.findUserById(user.id);
-                    if (latest && latest.passwordLockedAt) throw new AuthError("PASSWORD_LOCKED", "Password login is locked", 423);
-                }
+            const incremented = await authRepository.incrementFailedPasswordAttempts(user.id);
+            if (incremented) {
+                const latest = await authRepository.findUserById(user.id);
+                if (latest && latest.passwordLockedAt) throw new AuthError("PASSWORD_LOCKED", "Password login is locked", 423);
             }
             throw new AuthError("INVALID_CREDENTIALS", "Invalid credentials", 401);
         }
-        if (user.role === "user" && user.status === "BANNED") throw bannedError();
-        if (user.role === "user" && user.status !== "ACTIVE") {
+        if (user.status === "BANNED") throw bannedError();
+        if (user.status !== "ACTIVE") {
             throw new AuthError("EMAIL_UNVERIFIED", "Email verification is required", 403);
         }
-        const cleanUser = user.role === "user" ? await authRepository.resetFailedPasswordAttempts(user.id) : user;
+        const cleanUser = await authRepository.resetFailedPasswordAttempts(user.id);
         const session = await issueSession(cleanUser, Boolean(remember));
         return { user: userSummary(cleanUser), session };
+    };
+
+    const loginAdminPassword = async ({ identifier, password, remember = false }) => {
+        const normalizedIdentifier = normalizeEmail(identifier);
+        const normalizedUsername = normalizeUsername(identifier);
+        const user = await authRepository.findUserByIdentifier(normalizedIdentifier || normalizedUsername);
+        if (!user || !user.passwordHash || user.role !== "admin" || user.status !== "ACTIVE") {
+            await argon2.verify(DUMMY_HASH, typeof password === "string" ? password : "").catch(() => false);
+            throw new AuthError("INVALID_CREDENTIALS", "Invalid credentials", 401);
+        }
+        const passwordMatches = await argon2.verify(user.passwordHash, typeof password === "string" ? password : "").catch(() => false);
+        if (!passwordMatches) {
+            throw new AuthError("INVALID_CREDENTIALS", "Invalid credentials", 401);
+        }
+        const session = await issueSession(user, Boolean(remember));
+        return { user: userSummary(user), session };
     };
 
     const isAuthoritativeEmail = (identity) => {
@@ -326,7 +340,7 @@ function createAuthService({ authRepository = repository, mailer, googleVerifier
                 }
             }
         }
-        if (!user || user.status !== "ACTIVE") throw new AuthError("GOOGLE_TOKEN_INVALID", "Google credential is invalid", 401);
+        if (!user || user.status !== "ACTIVE" || user.role !== "user") throw new AuthError("GOOGLE_TOKEN_INVALID", "Google credential is invalid", 401);
         const session = await issueSession(user, Boolean(remember));
         return { user: userSummary(user), session };
     };
@@ -456,7 +470,7 @@ function createAuthService({ authRepository = repository, mailer, googleVerifier
         return { profile: { email: updated.email || undefined, username: updated.username || undefined, fullName: updated.fullName || "", loyaltyPoints: updated.loyaltyPoints ?? 0 } };
     };
 
-    return { getProfile, updateProfile, register, verifyEmail, resendVerification, loginPassword, loginGoogle, refresh, logout, recover, resetPassword, changePassword, setUsername, issueSession };
+    return { getProfile, updateProfile, register, verifyEmail, resendVerification, loginPassword, loginAdminPassword, loginGoogle, refresh, logout, recover, resetPassword, changePassword, setUsername, issueSession };
 }
 
 const defaultService = createAuthService();

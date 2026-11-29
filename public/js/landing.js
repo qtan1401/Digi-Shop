@@ -64,22 +64,22 @@
         el("landing-status").textContent = "Đang tải sản phẩm";
     };
 
-    const renderGroup = (id, products, canPurchase) => {
+    const renderGroup = (id, products) => {
         const grid = el(id);
         grid.removeAttribute("aria-busy");
-        grid.innerHTML = products.map((product) => renderProductCard(product, { canPurchase })).join("");
+        grid.innerHTML = products.map((product) => renderProductCard(product)).join("");
         grid.closest("section").hidden = products.length === 0;
     };
 
-    const renderStrip = (category, canPurchase) => {
+    const renderStrip = (category) => {
         const label = escapeHtml(category.label);
-        return `<section class="landing-section" aria-label="${label}"><div class="landing-section__head"><h2>${label}</h2><a href="${categoryHref(category.deviceType)}" class="landing-section__more" aria-label="Xem tất cả ${label}">Xem tất cả</a></div><div class="landing-grid">${category.products.map((product) => renderProductCard(product, { canPurchase })).join("")}</div></section>`;
+        return `<section class="landing-section" aria-label="${label}"><div class="landing-section__head"><h2>${label}</h2><a href="${categoryHref(category.deviceType)}" class="landing-section__more" aria-label="Xem tất cả ${label}">Xem tất cả</a></div><div class="landing-grid">${category.products.map((product) => renderProductCard(product)).join("")}</div></section>`;
     };
 
-    const renderHighlights = (data, canPurchase) => {
-        renderGroup("new-products", data.newProducts || [], canPurchase);
-        renderGroup("best-sellers", data.bestSellers || [], canPurchase);
-        el("category-strips").innerHTML = (data.categories || []).map((category) => renderStrip(category, canPurchase)).join("");
+    const renderHighlights = (data) => {
+        renderGroup("new-products", data.newProducts || []);
+        renderGroup("best-sellers", data.bestSellers || []);
+        el("category-strips").innerHTML = (data.categories || []).map((category) => renderStrip(category)).join("");
         renderShowcase(pickShowcase(data));
         renderRating(data);
         el("landing-status").textContent = "";
@@ -94,17 +94,13 @@
         el("landing-error").hidden = false;
     };
 
-    const canPurchase = async () => {
-        try { const state = await (window.DigiAuth?.ready || Promise.resolve({ authenticated: false })); return state.user?.role !== "admin"; } catch (_) { return true; }
-    };
-
     const load = async () => {
         renderLoading();
         try {
-            const [response, purchasable] = await Promise.all([fetch("/api/landing/highlights"), canPurchase()]);
+            const response = await fetch("/api/landing/highlights");
             if (!response.ok) throw new Error("Landing request failed");
             const result = await response.json();
-            renderHighlights(result.data || {}, purchasable);
+            renderHighlights(result.data || {});
         } catch (error) {
             renderError(error instanceof TypeError);
         }

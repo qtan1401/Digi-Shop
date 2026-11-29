@@ -46,7 +46,7 @@ const renderForbidden = () => {
             <h2>Admin không thể mua hàng</h2>
             <p>Phiên Admin chỉ được dùng để quản trị. Hãy mở storefront bằng tài khoản User để xem giỏ hàng.</p>
             <div class="checkout-auth-forbidden__actions">
-                <a class="btn btn--primary" href="/admin.html">Về quản trị</a>
+                <a class="btn btn--primary" href="/admin/app">Về quản trị</a>
                 <a class="btn btn--secondary" href="/">Mở storefront</a>
             </div>
         </div>`;

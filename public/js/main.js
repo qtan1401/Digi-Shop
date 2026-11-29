@@ -1,7 +1,7 @@
 // ===== MAIN.JS =====
 // Product cards link to detail; customers must select a purchasable variant there.
 const MIN_SEARCH_LENGTH = 2;
-const catalogState = { canPurchase: true, sortBy: "default", sortDirection: "asc", search: "", minPrice: "", maxPrice: "", minRating: "", categories: new Set(), tags: new Set(), brands: new Set(), page: 1, totalPages: 1, total: 0, catalogTotal: 0, controller: null, searchTimer: null };
+const catalogState = { sortBy: "default", sortDirection: "asc", search: "", minPrice: "", maxPrice: "", minRating: "", categories: new Set(), tags: new Set(), brands: new Set(), page: 1, totalPages: 1, total: 0, catalogTotal: 0, controller: null, searchTimer: null };
 const normalizeCatalogText = (value) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("vi-VN").replace(/đ/g, "d");
 const { DEVICE_TYPE_LABELS, BRANDS, brandFromSlug } = window.CatalogTaxonomy;
 let categoryValues = Object.keys(DEVICE_TYPE_LABELS);
@@ -164,7 +164,7 @@ const renderProducts = (products) => {
     syncCatalogControls();
     if (!products.length) return renderEmpty(error);
     grid.classList.remove("product-grid--message"); grid.removeAttribute("aria-busy");
-    grid.innerHTML = products.map((product) => renderer().renderProductCard(product, { canPurchase: catalogState.canPurchase })).join("");
+    grid.innerHTML = products.map((product) => renderer().renderProductCard(product)).join("");
     el("catalog-count").textContent = `${catalogState.total.toLocaleString("vi-VN")} sản phẩm`; el("catalog-status").textContent = ""; setApplyLabel();
     el("catalog-pagination").innerHTML = renderer().renderPagination({ page: catalogState.page, totalPages: catalogState.totalPages, total: catalogState.total, pageSize: 12, ariaLabel: "Phân trang", hrefForPage: (page) => buildCatalogUrl(page) });
 };
@@ -265,7 +265,6 @@ const bindCatalogControls = () => {
 };
 document.addEventListener("DOMContentLoaded", async () => {
     await loadTaxonomy(); renderFilterControls(); bindCatalogControls(); parseLocationState();
-    try { const authState = await (window.DigiAuth?.ready || Promise.resolve({ authenticated: false })); catalogState.canPurchase = authState.user?.role !== "admin"; } catch (_) { catalogState.canPurchase = true; }
     window.addEventListener("popstate", () => { if (catalogState.controller) catalogState.controller.abort(); parseLocationState(); loadProducts(); });
     loadProducts();
 });

@@ -75,7 +75,8 @@
         AUTH_REQUIRED: "Bạn cần đăng nhập để tiếp tục.",
         FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",
         USERNAME_TAKEN: "Tên đăng nhập đã được sử dụng.",
-        IDEMPOTENCY_CONFLICT: "Yêu cầu đã thay đổi. Vui lòng tải lại và thử lại."
+        IDEMPOTENCY_CONFLICT: "Yêu cầu đã thay đổi. Vui lòng tải lại và thử lại.",
+        ADMIN_STOREFRONT_BLOCKED: "Tài khoản quản trị chỉ được phép hoạt động trong cổng quản trị."
     }[code] || fallback);
 
     const normalizeUser = (user) => {
@@ -186,7 +187,7 @@
 
     const syncFromResponse = (path, payload) => {
         const pathname = new URL(path, window.location.origin).pathname;
-        if ((pathname === "/api/auth/login" || pathname === "/api/auth/google") && payload?.data?.user) {
+        if ((pathname === "/api/auth/login" || pathname === "/api/auth/admin/login" || pathname === "/api/auth/google") && payload?.data?.user) {
             notify({ authenticated: true, user: payload.data.user }, "login");
             return;
         }
@@ -267,28 +268,24 @@
 
     const renderNav = () => {
         document.querySelectorAll("[data-auth-nav]").forEach((host) => {
-            host.classList.toggle("auth-nav--admin", session.user?.role === "admin");
             if (!session.authenticated) {
                 host.innerHTML = `<a class="auth-nav__login" href="${escapeHtml(loginUrl())}">Đăng nhập</a><a class="auth-nav__register" href="${escapeHtml(loginUrl(undefined, "register"))}">Đăng ký</a>`;
                 return;
             }
             const label = escapeHtml(identityLabel(session.user));
-            const ordersLink = session.user.role === "user" ? `<a href="/orders.html"${window.location.pathname === "/orders.html" ? " aria-current=\"page\"" : ""}>Đơn hàng của tôi</a>` : "";
-            host.innerHTML = `<details class="auth-nav__menu"><summary class="auth-nav__identity" aria-label="Mở menu tài khoản">${label}<span aria-hidden="true">⌄</span></summary><div class="auth-nav__popover"><a href="/profile.html">Hồ sơ</a>${ordersLink}${session.user.role === "admin" ? "<a href=\"/admin.html\">Quản trị</a>" : ""}<button type="button" data-auth-logout>Đăng xuất</button></div></details>`;
-        });
-        document.querySelectorAll(".cart-nav-link").forEach((link) => {
-            const item = link.closest("li");
-            if (item) item.hidden = session.user?.role === "admin";
+            const ordersLink = `<a href="/orders.html"${window.location.pathname === "/orders.html" ? " aria-current=\"page\"" : ""}>Đơn hàng của tôi</a>`;
+            host.innerHTML = `<details class="auth-nav__menu"><summary class="auth-nav__identity" aria-label="Mở menu tài khoản">${label}<span aria-hidden="true">⌄</span></summary><div class="auth-nav__popover"><a href="/profile.html">Hồ sơ</a>${ordersLink}<button type="button" data-auth-logout>Đăng xuất</button></div></details>`;
         });
     };
 
     const performLogout = async () => {
+        const wasAdmin = session.user?.role === "admin" || window.location.pathname.startsWith("/admin");
         const button = document.querySelector("[data-auth-logout]");
         if (button) button.disabled = true;
         try { await request("/api/auth/logout", { method: "POST" }, false); } catch (_) { notify({ authenticated: false }, "logout"); }
         clearReturnState();
         if (window.CartService && typeof window.CartService.clearForLogout === "function") window.CartService.clearForLogout();
-        window.location.assign("/");
+        window.location.assign(wasAdmin ? "/admin" : "/");
     };
 
     const onGoogleCredential = async (response) => {
@@ -651,7 +648,7 @@
         }
         if (session.user?.role === "admin") {
             clearReturnState();
-            window.location.replace("/admin.html");
+            window.location.replace("/admin/app");
             return detail;
         }
         if (!detail.handled) window.location.replace(returnState?.returnPath || getNextPath() || "/");
