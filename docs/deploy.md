@@ -126,7 +126,10 @@ sản phẩm lọc theo danh mục và giá, có ghi chú "Gợi ý theo bộ l�
 
 Phần CD: `render.yaml` đặt `autoDeployTrigger: checksPass`, nên Render chỉ deploy commit trên `master` **sau khi cả ba job
 xanh**. Job đỏ thì bản đang chạy giữ nguyên. Đổi giá trị này trong Blueprint cần **Manual sync** rồi **Approve** trên
-Render như các thay đổi Blueprint khác. Mật khẩu admin và `JWT_ACCESS_SECRET` trong CI là giá trị ngẫu nhiên sinh mỗi lần
+Render như các thay đổi Blueprint khác. Render chỉ thấy push và kết quả CI khi **Render GitHub App** được cài cho repo:
+Render → Account Settings → Git Deployment Credentials phải liệt kê `qtan1401/Digi-Shop` (thiếu thì **Add credential →
+GitHub**, chọn đúng tài khoản sở hữu repo, tick repo). Thiếu bước này thì Render không bao giờ tự deploy, chỉ deploy khi
+bấm Manual Deploy hoặc khi đổi Environment. Mật khẩu admin và `JWT_ACCESS_SECRET` trong CI là giá trị ngẫu nhiên sinh mỗi lần
 chạy (che trong log), không có secret nào trong repo hay GitHub Secrets.
 
 Bằng chứng cho mục bonus: chụp tab **Actions** (danh sách lần chạy xanh và một lần chạy đỏ nếu có), trang chi tiết một
