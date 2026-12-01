@@ -109,7 +109,7 @@ test("every order has consistent totals, a stable id, and the fixed shipping fee
         assert.equal(vnd(order.shippingFee), SHIPPING_FEE);
         assert.equal(vnd(order.totalPrice), vnd(order.subtotal) + SHIPPING_FEE - vnd(order.discount) - vnd(order.pointsDiscount));
         assert.ok(vnd(order.totalPrice) >= 1000);
-        assert.ok(["COD", "MOMO", "VNPAY"].some((method) => order.paymentMethod === method || order.paymentMethod === "Thanh toán khi nhận hàng (COD)"));
+        assert.ok(["COD", "VNPAY"].some((method) => order.paymentMethod === method || order.paymentMethod === "Thanh toán khi nhận hàng (COD)"));
         assert.ok(users.some((user) => user.id === order.userId));
     }
     const times = orders.map((order) => Date.parse(order.createdAt));
@@ -130,7 +130,7 @@ test("delivered orders are at least three days old and the last 48 hours cover e
     assert.deepEqual([...new Set(recent.map((order) => order.orderStatus))].sort(), ["CANCELLED", "PENDING", "PROCESSING", "SHIPPED"]);
     const stale = (order) => now - Date.parse(order.createdAt) > 24 * 60 * 60 * 1000;
     assert.ok(recent.some((order) => order.orderStatus === "PENDING" && order.paymentStatus === "UNPAID" && order.paymentMethod.includes("COD") && stale(order)));
-    assert.ok(recent.some((order) => order.orderStatus === "PENDING" && order.paymentStatus === "PAID" && ["MOMO", "VNPAY"].includes(order.paymentMethod) && stale(order)));
+    assert.ok(recent.some((order) => order.orderStatus === "PENDING" && order.paymentStatus === "PAID" && order.paymentMethod === "VNPAY" && stale(order)));
     assert.ok(recent.some((order) => order.orderStatus === "CANCELLED" && order.paymentStatus === "REFUNDED"));
     for (const order of recent) assert.equal(order.pointsRedeemed, 0);
 
@@ -140,7 +140,7 @@ test("delivered orders are at least three days old and the last 48 hours cover e
     assert.ok(share("DELIVERED") > 0.8 && share("DELIVERED") < 0.97, `delivered share ${share("DELIVERED")}`);
     assert.ok(share("CANCELLED") > 0.04 && share("CANCELLED") < 0.2, `cancelled share ${share("CANCELLED")}`);
     assert.ok(settled.every((order) => ["DELIVERED", "CANCELLED"].includes(order.orderStatus)), "nothing is left open after two weeks");
-    assert.deepEqual([...new Set(settled.map((order) => order.paymentMethod))].sort(), ["MOMO", "Thanh toán khi nhận hàng (COD)", "VNPAY"]);
+    assert.deepEqual([...new Set(settled.map((order) => order.paymentMethod))].sort(), ["Thanh toán khi nhận hàng (COD)", "VNPAY"]);
 });
 
 test("vouchers cover every state and each redeemed_count equals its unreleased order vouchers", () => {
@@ -373,7 +373,7 @@ test("loyalty points: each order stores floor(10% of its total / 1000) and each 
     const balances = new Map(users.map((user) => [user.id, 0]));
     for (const order of orders) {
         assert.equal(order.pointsEarned, worked(vnd(order.totalPrice)), order.id);
-        const online = ["MOMO", "VNPAY"].includes(order.paymentMethod);
+        const online = order.paymentMethod === "VNPAY";
         const shouldCredit = order.orderStatus !== "CANCELLED" && order.paymentStatus === "PAID" && (order.orderStatus === "DELIVERED" || online);
         assert.equal(order.pointsCreditedAt !== null, shouldCredit, `${order.id} ${order.orderStatus} ${order.paymentMethod}`);
         if (shouldCredit) balances.set(order.userId, balances.get(order.userId) + order.pointsEarned);

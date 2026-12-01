@@ -5,7 +5,6 @@
 const getUrlParam = (param) => new URLSearchParams(window.location.search).get(param);
 const formatPrice = (price) => Number(price || 0).toLocaleString("vi-VN") + "₫";
 const SHIPPING_FEE = 100000;
-const MOMO_MAX_AMOUNT = 50_000_000; // Keep in sync with the server-side MoMo adapter.
 
 let currentProduct = null;
 let currentVariant = null;
@@ -169,7 +168,7 @@ const validateFields = (ids) => {
 
 const validatePaymentStep = () => {
     const method = document.getElementById("payment-method");
-    if (!["COD", "BANKING", "MOMO", "VNPAY"].includes(method?.value)) {
+    if (!["COD", "VNPAY"].includes(method?.value)) {
         showCheckoutError("Vui lòng chọn phương thức thanh toán.");
         return { ok: false, focus: method };
     }
@@ -402,7 +401,7 @@ const renderCheckoutForm = (summaryHtml, qtyControls, blocked, items = []) => {
                     <h2 class="checkout-section-title" tabindex="-1">Thanh toán</h2>
                     <div class="checkout-input-group">
                         <label for="payment-method">Phương thức thanh toán</label>
-                        <select id="payment-method" class="checkout-select"><option value="COD">Thanh toán khi nhận hàng (COD)</option><option value="BANKING">Chuyển khoản ngân hàng</option><option value="MOMO">MoMo QR</option><option value="VNPAY">VNPay QR</option></select>
+                        <select id="payment-method" class="checkout-select"><option value="COD">Thanh toán khi nhận hàng (COD)</option><option value="VNPAY">VNPay QR</option></select>
                     </div>
                     <div id="voucher-banner" class="vc-banner" role="alert" tabindex="-1" hidden></div>
                     <hr class="vc-rule">
@@ -579,19 +578,13 @@ const renderPaymentAttempt = (attempt) => {
     activePaymentAttempt = attempt;
     const panel = document.getElementById("payment-attempt-panel");
     if (!panel) return;
-    const momoOverLimit = attempt?.provider === "MOMO" && Number(attempt.amount) > MOMO_MAX_AMOUNT;
-    const defaultStateCopy = {
-        PENDING: attempt?.provider === "VNPAY"
-            ? ["Chờ thanh toán", "Quét mã QR để mở trang VNPay trên thiết bị khác hoặc bấm nút bên dưới."]
-            : ["Chờ thanh toán", "Quét mã QR bằng ứng dụng MoMo trước khi giao dịch hết hạn."],
-        SUCCEEDED: ["Đã thanh toán", "MoMo/VNPay đã xác nhận giao dịch."],
+    const stateCopy = {
+        PENDING: ["Chờ thanh toán", "Quét mã QR để mở trang VNPay trên thiết bị khác hoặc bấm nút bên dưới."],
+        SUCCEEDED: ["Đã thanh toán", "VNPay đã xác nhận giao dịch."],
         EXPIRED: ["Giao dịch đã hết hạn", "Hàng đã được trả lại kho. Bạn có thể thử thanh toán lại trên cùng đơn nếu hàng còn."],
         FAILED: ["Chưa khởi tạo được giao dịch", "Không có khoản thanh toán nào được xác nhận. Bạn có thể thử lại."],
         LATE_SUCCESS: ["Cần đối soát giao dịch", "Cổng báo thành công sau khi giao dịch hết hạn. Đơn chưa được xác nhận thanh toán; vui lòng liên hệ cửa hàng."]
     }[attempt?.status] || ["Trạng thái thanh toán", "Đang tải trạng thái giao dịch."];
-    const stateCopy = attempt?.status === "FAILED" && momoOverLimit
-        ? ["MoMo vượt giới hạn giao dịch", `MoMo chỉ hỗ trợ tối đa ${formatPrice(MOMO_MAX_AMOUNT)} mỗi giao dịch. Đơn này là ${formatPrice(attempt.amount)}; hãy chọn VNPay để thử lại trên cùng đơn.`]
-        : defaultStateCopy;
     const canRetry = ["EXPIRED", "FAILED"].includes(attempt?.status) && activePaymentOrder?.paymentStatus === "UNPAID";
     const vnpayLinkQr = attempt?.provider === "VNPAY" && Boolean(attempt?.qrDataUrl);
     const qrAlt = vnpayLinkQr ? "Mã QR mở liên kết thanh toán VNPay" : `Mã QR thanh toán ${paymentProviderName(attempt?.provider)}`;
@@ -613,12 +606,7 @@ const renderPaymentAttempt = (attempt) => {
             ${providerAction}
             ${canRetry ? `
                 <div class="payment-retry">
-                    <label for="payment-retry-provider">Thử lại với</label>
-                    <select id="payment-retry-provider">
-                        <option value="MOMO" ${attempt.provider === "MOMO" && !momoOverLimit ? "selected" : ""} ${momoOverLimit ? "disabled" : ""}>${momoOverLimit ? "MoMo (vượt hạn mức)" : "MoMo"}</option>
-                        <option value="VNPAY" ${attempt.provider === "VNPAY" || momoOverLimit ? "selected" : ""}>VNPay</option>
-                    </select>
-                    <button class="btn btn--secondary" type="button" onclick="retryPaymentAttempt()" ${paymentRetryLoading ? "disabled" : ""}>${paymentRetryLoading ? "Đang tạo giao dịch..." : "Thử thanh toán lại"}</button>
+                    <button class="btn btn--secondary" type="button" onclick="retryPaymentAttempt()" ${paymentRetryLoading ? "disabled" : ""}>${paymentRetryLoading ? "Đang tạo giao dịch..." : "Thử thanh toán lại qua VNPay"}</button>
                 </div>` : ""}
             <p class="payment-attempt__reference">Mã đơn: <strong>${escapeHtml(attempt?.orderId)}</strong></p>
         </div>`;
@@ -652,7 +640,7 @@ const refreshPaymentAttempt = async () => {
 
 const retryPaymentAttempt = async () => {
     if (paymentRetryLoading || !activePaymentOrder?.id) return;
-    const provider = document.getElementById("payment-retry-provider")?.value;
+    const provider = "VNPAY";
     paymentRetryLoading = true;
     renderPaymentAttempt(activePaymentAttempt);
     try {

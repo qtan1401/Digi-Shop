@@ -452,18 +452,18 @@ test("non-delivered orders and admin viewers get no review field", async () => {
 
 test("detail reports the latest payment attempt, treating an overdue PENDING attempt as EXPIRED", async () => {
     const minutes = (n) => new Date(Date.now() + n * 60_000);
-    addOrder("A1", "alice", "PENDING", [[11, 1]], { paymentMethod: "MOMO" });
+    addOrder("A1", "alice", "PENDING", [[11, 1]], { paymentMethod: "VNPAY" });
     addOrder("A2", "alice", "PENDING", [[11, 1]], { paymentMethod: "VNPAY" });
     addOrder("A3", "alice", "PENDING", [[11, 1]]);
     paymentAttempts.push(
-        { orderId: "A1", provider: "MOMO", status: "EXPIRED", expiresAt: minutes(-30), createdAt: 1 },
-        { orderId: "A1", provider: "MOMO", status: "PENDING", expiresAt: minutes(5), createdAt: 2 },
+        { orderId: "A1", provider: "VNPAY", status: "EXPIRED", expiresAt: minutes(-30), createdAt: 1 },
+        { orderId: "A1", provider: "VNPAY", status: "PENDING", expiresAt: minutes(5), createdAt: 2 },
         { orderId: "A2", provider: "VNPAY", status: "PENDING", expiresAt: minutes(-1), createdAt: 1 }
     );
 
     const a1 = (await (await get("/api/orders/A1", ALICE)).json()).data;
     assert.equal(a1.paymentAttempt.status, "PENDING");
-    assert.equal(a1.paymentAttempt.provider, "MOMO");
+    assert.equal(a1.paymentAttempt.provider, "VNPAY");
     assert.equal(a1.paymentAttempt.expiresAt, paymentAttempts[1].expiresAt.toISOString());
     assert.equal((await (await get("/api/orders/A2", ALICE)).json()).data.paymentAttempt.status, "EXPIRED");
     assert.equal((await (await get("/api/orders/A3", ALICE)).json()).data.paymentAttempt, null);

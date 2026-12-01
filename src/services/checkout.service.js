@@ -18,7 +18,7 @@ const { toQuantity } = require("../repositories/cart.repository");
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
 
-const VALID_PAYMENT_METHODS = ["COD", "BANKING", "MOMO", "VNPAY"];
+const VALID_PAYMENT_METHODS = ["COD", "VNPAY"];
 // Column limits of orders.customer_name / customer_address / customer_note.
 const MAX_NAME_LENGTH = 200;
 const MAX_ADDRESS_LENGTH = 500;
@@ -61,12 +61,11 @@ const formatPaymentMethod = (method) => {
     if (!VALID_PAYMENT_METHODS.includes(upper)) {
         throw new Error("Phương thức thanh toán không hợp lệ");
     }
-    if (upper === "MOMO" || upper === "VNPAY") return upper;
-    return upper === "BANKING" ? "Chuyển khoản ngân hàng" : "Thanh toán khi nhận hàng (COD)";
+    return upper === "VNPAY" ? upper : "Thanh toán khi nhận hàng (COD)";
 };
 
 const buildPaymentAttempt = (method, orderId, amount) => {
-    if (method !== "MOMO" && method !== "VNPAY") return undefined;
+    if (method !== "VNPAY") return undefined;
     if (!Number.isSafeInteger(amount) || amount < 1) {
         throw new Error("Số tiền thanh toán không hợp lệ");
     }
@@ -107,7 +106,7 @@ const finishGuestOrder = (order, buyer) => {
     return { ...order, guestAccessToken: buyer.token };
 };
 
-// Orders paid on delivery (COD, bank transfer) are confirmed once created; MoMo/VNPay orders are confirmed by
+// Orders paid on delivery (COD) are confirmed once created; VNPay orders are confirmed by
 // the payment service when the provider reports success. Called only after the checkout transaction committed;
 // the sender never rejects, and is deliberately not awaited so SMTP latency cannot delay the response.
 const confirmAfterCommit = (orderId) => {
@@ -152,10 +151,10 @@ const normalizeVoucherCodes = (voucherCodes) => {
 const priceOrder = async ({ redeemVouchers, redeemPoints }, subtotal, shippingFee, formattedPayment) => {
     const { discount, totalPrice: payable } = await redeemVouchers({ subtotal, shippingFee });
     const points = await redeemPoints({ payable });
-    if (points.totalPrice < 1 && (formattedPayment === "MOMO" || formattedPayment === "VNPAY")) {
+    if (points.totalPrice < 1 && formattedPayment === "VNPAY") {
         throw new PointsError(
             "POINTS_TOTAL_ZERO",
-            `Điểm đã dùng bù hết tổng thanh toán nên không thể thanh toán qua ${formattedPayment === "MOMO" ? "MoMo" : "VNPay"}. Hãy chọn COD hoặc chuyển khoản, hoặc dùng ít điểm hơn.`
+            "Điểm đã dùng bù hết tổng thanh toán nên không thể thanh toán qua VNPay. Hãy chọn COD hoặc dùng ít điểm hơn."
         );
     }
     return {

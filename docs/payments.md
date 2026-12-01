@@ -1,6 +1,6 @@
 # Online payments
 
-Digi-Shop supports online MoMo and VNPay QR payments in addition to COD. Online payment attempts last five minutes. A verified callback before expiry marks the order paid; expiration releases reserved stock while the order stays pending and unpaid. A retry creates another attempt on the same order after inventory is rechecked.
+Digi-Shop supports online VNPay QR payments in addition to COD. MoMo and bank transfer were removed: checkout and payment retries reject them, and `/api/payments/momo/callback` no longer exists. Orders placed with them earlier still display and follow their recorded state. Online payment attempts last five minutes. A verified callback before expiry marks the order paid; expiration releases reserved stock while the order stays pending and unpaid. A retry creates another attempt on the same order after inventory is rechecked.
 
 If a provider cannot start a payment, the order remains pending and unpaid, the failed attempt is retained, and its stock reservation is released for a same-order retry.
 
@@ -9,15 +9,10 @@ If a provider cannot start a payment, the order remains pending and unpaid, the 
 Set these server-side variables; never place provider credentials in browser code or source control:
 
 - `APP_ORIGIN`: comma-separated application origins shared with authentication. It MUST contain exactly one public HTTPS origin (no path); payment callbacks and return URLs use that origin. Extra `http://localhost:3000` entries are ignored by payments.
-- `PAYMENT_ENV`: set to `sandbox` to use MoMo's test API (`test-payment.momo.vn`) and VNPay's sandbox (`sandbox.vnpayment.vn`) with test credentials; any other value or unset means production. In sandbox mode `VNPAY_PAY_URL` is ignored.
-- `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY`: MoMo production credentials.
+- `PAYMENT_ENV`: set to `sandbox` to use VNPay's sandbox (`sandbox.vnpayment.vn`) with test credentials; any other value or unset means production. In sandbox mode `VNPAY_PAY_URL` is ignored.
 - `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`: VNPay production credentials.
 - `VNPAY_PAY_URL`: production payment URL; use `https://pay.vnpay.vn/vpcpay.html`.
 - `VNPAY_IPN_URL`: the public HTTPS URL `${APP_ORIGIN}/api/payments/vnpay/ipn`.
-
-MoMo's IPN URL is `${APP_ORIGIN}/api/payments/momo/callback`. Configure that URL with MoMo as part of the merchant setup. MoMo must grant this merchant permission to receive `qrCodeUrl`; otherwise a MoMo QR attempt is rejected and its stock reservation is released.
-
-MoMo supports VND 1,000–50,000,000 per payment. Larger orders cannot receive a MoMo QR; the failed attempt releases its stock reservation, and the customer can retry the same order with VNPay.
 
 VNPay's PAY integration creates a signed hosted payment URL with `vnp_BankCode=VNPAYQR`. Digi-Shop also displays a QR containing that URL for opening the payment page on another device. This is a link QR, not a direct bank-payment QR; payment still happens on VNPay's hosted page, which must support VNPAYQR for the merchant. Register the IPN URL in the VNPay merchant portal. Configure the public HTTPS `APP_ORIGIN` and IPN URL before accepting payments.
 

@@ -8,9 +8,9 @@ const { after, before, beforeEach, test } = require("node:test");
 process.env.APP_ORIGIN = "https://loyalty.example.test";
 process.env.PAYMENT_ENV = "production";
 process.env.JWT_ACCESS_SECRET = "integration-test-secret-that-is-more-than-thirty-two-bytes";
-process.env.MOMO_PARTNER_CODE = "MOMOPARTNER";
-process.env.MOMO_ACCESS_KEY = "momo-test-access";
-process.env.MOMO_SECRET_KEY = "momo-test-secret";
+process.env.VNPAY_TMN_CODE = "VNPAYTMN";
+process.env.VNPAY_HASH_SECRET = "vnpay-test-secret";
+process.env.VNPAY_IPN_URL = `${process.env.APP_ORIGIN}/api/payments/vnpay/ipn`;
 
 const { userPointsMethods, lockUserRows } = require("../test-support/loyalty-fake");
 
@@ -252,7 +252,7 @@ const checkoutService = require("../src/services/checkout.service");
 const paymentService = require("../src/services/payment.service");
 const orderService = require("../src/services/order.service");
 const paymentRepository = require("../src/repositories/payment.repository");
-const momo = require("../src/services/payment-providers/momo");
+const vnpay = require("../src/services/payment-providers/vnpay");
 
 const DAY = 86_400_000;
 const voucher = (id, code, overrides = {}) => ({
@@ -321,20 +321,20 @@ const headersFor = (id, role, csrf = true) => {
 let server;
 let baseUrl;
 let originalInitialize;
-let originalMomoCreate;
+let originalVnpayCreate;
 before(async () => {
     server = app.listen(0, "127.0.0.1");
     await new Promise((resolve) => server.once("listening", resolve));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
     originalInitialize = paymentService.initializeAttempt;
     // The provider call is not under test; keep the attempt PENDING like a healthy initiation.
-    originalMomoCreate = momo.createPayment;
-    momo.createPayment = async () => ({ qrPayload: "000201TESTQR", paymentUrl: "https://payment.momo.vn/pay/test" });
+    originalVnpayCreate = vnpay.createPayment;
+    vnpay.createPayment = async () => ({ qrPayload: null, paymentUrl: "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?test=1" });
     paymentService.initializeAttempt = async (_order, attempt) => ({ id: attempt.id, amount: attempt.amount, status: "PENDING" });
 });
 after(async () => {
     paymentService.initializeAttempt = originalInitialize;
-    momo.createPayment = originalMomoCreate;
+    vnpay.createPayment = originalVnpayCreate;
     if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 beforeEach(() => {
@@ -415,16 +415,16 @@ test("DELIVERED credits exactly once; a repeat, or PAID then DELIVERED, never do
     assert.equal(balance(), 60, "DELIVERED after PAID finds the credit already claimed");
 });
 
-test("a bank-transfer order earns on delivery like COD; the points follow the voucher-reduced total", async () => {
-    const { order } = await cartCheckout(["SALE1"], { paymentMethod: "BANKING" }); // 300,000 - 20,000
+test("a COD order with a voucher earns on delivery; the points follow the voucher-reduced total", async () => {
+    const { order } = await cartCheckout(["SALE1"], { paymentMethod: "COD" }); // 300,000 - 20,000
     assert.equal(order.totalPrice, 280_000);
     assert.equal(balance(), 0);
     await deliver(order.id);
     assert.equal(balance(), 28);
 });
 
-test("an unpaid MoMo/VNPay order delivered earns nothing then; an administrator PAID credits it once afterwards", async () => {
-    const { order } = await cartCheckout([], { paymentMethod: "MOMO" });
+test("an unpaid VNPay order delivered earns nothing then; an administrator PAID credits it once afterwards", async () => {
+    const { order } = await cartCheckout([], { paymentMethod: "VNPAY" });
     await deliver(order.id);
     assert.equal(balance(), 0);
     assert.equal(state.orders.get(order.id).pointsCreditedAt ?? null, null);
@@ -434,7 +434,7 @@ test("an unpaid MoMo/VNPay order delivered earns nothing then; an administrator 
     assert.equal(balance(), 30);
 });
 
-test("a paid MoMo order delivered after its success is not credited twice", async () => {
+test("a paid VNPay order delivered after its success is not credited twice", async () => {
     const { order } = await cartCheckout([], { paymentMethod: "VNPAY" });
     await paymentRepository.processCallback({
         provider: "VNPAY", providerReference: [...state.paymentAttempts.keys()][0], amount: order.totalPrice, successful: true
@@ -446,7 +446,7 @@ test("a paid MoMo order delivered after its success is not credited twice", asyn
 
 test("the payment-status override: PAID credits earned points, re-takes released ones (clamped), and is idempotent", async () => {
     setBalance(100);
-    const { order } = await cartCheckout([], { paymentMethod: "MOMO", pointsToUse: 100 }); // pays 200,000, earns 20
+    const { order } = await cartCheckout([], { paymentMethod: "VNPAY", pointsToUse: 100 }); // pays 200,000, earns 20
     await paymentRepository.expireAttempt([...state.paymentAttempts.keys()][0], later());
     assert.equal(balance(), 100, "redeemed points given back by the expiry");
 
@@ -463,7 +463,7 @@ test("the payment-status override: PAID credits earned points, re-takes released
 
     // The customer already spent the released points: take what is there, never block, never below zero.
     setBalance(100);
-    const second = await cartCheckout([], { paymentMethod: "MOMO", pointsToUse: 100 });
+    const second = await cartCheckout([], { paymentMethod: "VNPAY", pointsToUse: 100 });
     await paymentRepository.expireAttempt([...state.paymentAttempts.keys()].at(-1), later());
     setBalance(30); // spent 70 of the given-back points elsewhere
     const clamped = await orderService.updatePaymentStatus(second.order.id, "PAID");
@@ -480,19 +480,19 @@ test("the payment-status override: values other than PAID leave the ledger alone
     assert.equal(state.orders.get(order.id).pointsCreditedAt ?? null, null);
 });
 
-test("a MoMo/VNPay order earns only on the first success: never on LATE_SUCCESS or a repeated callback", async () => {
-    const { order } = await cartCheckout([], { paymentMethod: "MOMO" });
+test("a VNPay order earns only on the first success: never on LATE_SUCCESS or a repeated callback", async () => {
+    const { order } = await cartCheckout([], { paymentMethod: "VNPAY" });
     const attemptId = [...state.paymentAttempts.keys()][0];
     assert.equal(order.pointsEarned, 30);
     assert.equal(order.pointsCredited, false);
     assert.equal(balance(), 0, "nothing is credited while the payment is pending");
 
-    const first = await paymentRepository.processCallback({ provider: "MOMO", providerReference: attemptId, amount: order.totalPrice, successful: true });
+    const first = await paymentRepository.processCallback({ provider: "VNPAY", providerReference: attemptId, amount: order.totalPrice, successful: true });
     assert.equal(first.outcome, "SUCCEEDED");
     assert.equal(first.firstTransition, true);
     assert.equal(balance(), 30);
 
-    const repeat = await paymentRepository.processCallback({ provider: "MOMO", providerReference: attemptId, amount: order.totalPrice, successful: true });
+    const repeat = await paymentRepository.processCallback({ provider: "VNPAY", providerReference: attemptId, amount: order.totalPrice, successful: true });
     assert.equal(repeat.outcome, "SUCCEEDED");
     assert.equal(repeat.firstTransition, undefined);
     assert.equal(balance(), 30);
@@ -509,7 +509,7 @@ test("a MoMo/VNPay order earns only on the first success: never on LATE_SUCCESS 
 });
 
 test("a failed online payment earns nothing", async () => {
-    await cartCheckout([], { paymentMethod: "MOMO" });
+    await cartCheckout([], { paymentMethod: "VNPAY" });
     await paymentRepository.failAttempt([...state.paymentAttempts.keys()][0]);
     assert.equal(balance(), 0);
 });
@@ -537,7 +537,7 @@ test("redeeming deducts the points and lowers the total; discount stays the vouc
 
 test("a payment attempt for an online order carries the total after points", async () => {
     setBalance(100);
-    const { order } = await cartCheckout([], { paymentMethod: "MOMO", pointsToUse: 100 });
+    const { order } = await cartCheckout([], { paymentMethod: "VNPAY", pointsToUse: 100 });
     assert.equal(order.totalPrice, 200_000);
     assert.equal([...state.paymentAttempts.values()][0].amount, 200_000);
     assert.equal(balance(), 0);
@@ -601,9 +601,9 @@ test("points beyond the remaining payable amount are capped: only the needed poi
     assert.deepEqual(redeemPoints({ payable: 5_000, balance: 3, requested: 3 }), { used: 3, discount: 3_000, totalPrice: 2_000 });
 });
 
-test("a zero total with MoMo or VNPay is rejected with a pointer to COD or fewer points, and rolls everything back", async () => {
+test("a zero total with VNPay is rejected with a pointer to COD or fewer points, and rolls everything back", async () => {
     setBalance(1_000);
-    for (const paymentMethod of ["MOMO", "VNPAY"]) {
+    for (const paymentMethod of ["VNPAY"]) {
         const before = snapshot();
         await assert.rejects(cartCheckout([], { paymentMethod, pointsToUse: 1_000 }), (error) => {
             assert.equal(error.code, "POINTS_TOTAL_ZERO");
@@ -615,7 +615,7 @@ test("a zero total with MoMo or VNPay is rejected with a pointer to COD or fewer
         assert.equal(snapshot(), before, "points, stock, vouchers and orders are untouched");
     }
     // Fewer points are fine for the same method.
-    const { order } = await cartCheckout([], { paymentMethod: "MOMO", pointsToUse: 299 });
+    const { order } = await cartCheckout([], { paymentMethod: "VNPAY", pointsToUse: 299 });
     assert.equal(order.totalPrice, 1_000);
     assert.equal(order.paymentAttempt.amount, 1_000);
 });
@@ -668,7 +668,7 @@ test("a checkout that fails after the points were taken rolls the balance back",
 
 test("expiry, failure and cancel give redeemed points back exactly once", async () => {
     setBalance(100);
-    const { order } = await cartCheckout([], { paymentMethod: "MOMO", pointsToUse: 100 });
+    const { order } = await cartCheckout([], { paymentMethod: "VNPAY", pointsToUse: 100 });
     const attemptId = [...state.paymentAttempts.keys()][0];
     assert.equal(balance(), 0);
 
@@ -686,7 +686,7 @@ test("expiry, failure and cancel give redeemed points back exactly once", async 
 
     // Failing a fresh attempt gives back too.
     setBalance(100);
-    await cartCheckout([], { paymentMethod: "MOMO", pointsToUse: 100 });
+    await cartCheckout([], { paymentMethod: "VNPAY", pointsToUse: 100 });
     assert.equal(balance(), 0);
     await paymentRepository.failAttempt([...state.paymentAttempts.keys()].at(-1));
     assert.equal(balance(), 100);
@@ -723,9 +723,9 @@ test("cancel of a credited order claws back earned points but never below zero w
     assert.equal(balance(), 0);
 
     // An online order that was paid: credited on success, taken back on cancel, only once.
-    const online = await cartCheckout([], { paymentMethod: "MOMO" });
+    const online = await cartCheckout([], { paymentMethod: "VNPAY" });
     await paymentRepository.processCallback({
-        provider: "MOMO", providerReference: [...state.paymentAttempts.keys()].at(-1), amount: online.order.totalPrice, successful: true
+        provider: "VNPAY", providerReference: [...state.paymentAttempts.keys()].at(-1), amount: online.order.totalPrice, successful: true
     });
     assert.equal(balance(), 30);
     await orderService.updateOrderStatus(online.order.id, "CANCELLED");
@@ -752,28 +752,28 @@ test("a cancel whose points reversal fails rolls the status change back", async 
 
 test("a payment retry re-takes the points given back; the retry amount is the total after points", async () => {
     setBalance(100);
-    const { order } = await cartCheckout([], { paymentMethod: "MOMO", pointsToUse: 100 });
+    const { order } = await cartCheckout([], { paymentMethod: "VNPAY", pointsToUse: 100 });
     await paymentRepository.expireAttempt([...state.paymentAttempts.keys()][0], later());
     assert.equal(balance(), 100);
 
-    const retry = await paymentService.createRetry(order.id, "MOMO", asUser);
+    const retry = await paymentService.createRetry(order.id, "VNPAY", asUser);
     assert.equal(retry.amount, 200_000);
     assert.equal(balance(), 0);
     assert.equal(state.orders.get(order.id).pointsReleasedAt, null);
 
-    const paid = await paymentRepository.processCallback({ provider: "MOMO", providerReference: retry.id, amount: order.totalPrice, successful: true });
+    const paid = await paymentRepository.processCallback({ provider: "VNPAY", providerReference: retry.id, amount: order.totalPrice, successful: true });
     assert.equal(paid.outcome, "SUCCEEDED");
     assert.equal(balance(), 20, "earned on 200,000đ after the success; the redeemed points stay spent");
 });
 
 test("a retry fails cleanly and rolls back when the balance no longer covers the points", async () => {
     setBalance(100);
-    const { order } = await cartCheckout([], { paymentMethod: "MOMO", pointsToUse: 100 });
+    const { order } = await cartCheckout([], { paymentMethod: "VNPAY", pointsToUse: 100 });
     await paymentRepository.expireAttempt([...state.paymentAttempts.keys()][0], later());
     setBalance(40);
     const before = snapshot();
 
-    await assert.rejects(paymentService.createRetry(order.id, "MOMO", asUser), (error) => {
+    await assert.rejects(paymentService.createRetry(order.id, "VNPAY", asUser), (error) => {
         assert.equal(error.code, "PAYMENT_POINTS_UNAVAILABLE");
         assert.equal(error.statusCode, 409);
         assert.match(error.message, /100 điểm/);

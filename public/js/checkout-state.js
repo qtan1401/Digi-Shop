@@ -8,7 +8,7 @@
     const MERGE_REPORT_KEY = "digi_checkout_merge_report_v2";
     const DRAFT_VERSION = 2;
     const DRAFT_TTL_MS = 30 * 60 * 1000;
-    const ALLOWED_PAYMENT_METHODS = new Set(["COD", "BANKING", "MOMO", "VNPAY"]);
+    const ALLOWED_PAYMENT_METHODS = new Set(["COD", "VNPAY"]);
 
     const storageGet = (key) => {
         try { return window.sessionStorage.getItem(key); } catch (_) { return null; }

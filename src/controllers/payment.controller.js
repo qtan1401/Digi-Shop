@@ -40,16 +40,6 @@ const listReconciliation = async (_req, res) => {
     }
 };
 
-const momoCallback = async (req, res) => {
-    try {
-        const result = await paymentService.handleCallback("MOMO", { body: req.body, query: req.query });
-        if (!result.accepted) return res.status(result.code === "INVALID_SIGNATURE" ? 400 : 404).end();
-        return res.status(204).end();
-    } catch {
-        return res.status(500).end();
-    }
-};
-
 const vnpayIpn = async (req, res) => {
     try {
         const result = await paymentService.handleCallback("VNPAY", { query: req.query, body: req.body });
@@ -66,4 +56,4 @@ const vnpayIpn = async (req, res) => {
     }
 };
 
-module.exports = { createRetry, getAttempt, listReconciliation, momoCallback, vnpayIpn };
+module.exports = { createRetry, getAttempt, listReconciliation, vnpayIpn };

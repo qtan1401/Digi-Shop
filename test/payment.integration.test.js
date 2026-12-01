@@ -6,9 +6,6 @@ const { after, before, beforeEach, test } = require("node:test");
 process.env.APP_ORIGIN = "https://payments.example.test";
 process.env.PAYMENT_ENV = "production"; // do not inherit PAYMENT_ENV from a developer's .env
 process.env.JWT_ACCESS_SECRET = "integration-test-secret-that-is-more-than-thirty-two-bytes";
-process.env.MOMO_PARTNER_CODE = "MOMOPARTNER";
-process.env.MOMO_ACCESS_KEY = "momo-test-access";
-process.env.MOMO_SECRET_KEY = "momo-test-secret";
 process.env.VNPAY_TMN_CODE = "ABCD1234";
 process.env.VNPAY_HASH_SECRET = "vnpay-test-secret";
 process.env.VNPAY_PAY_URL = "https://pay.vnpay.vn/vpcpay.html";
@@ -226,7 +223,7 @@ const makeState = ({ attemptId = "a".repeat(32), expiresAt = new Date(Date.now()
         customerPhone: "0901234567",
         customerAddress: "Test address",
         customerNote: null,
-        paymentMethod: "MOMO",
+        paymentMethod: "VNPAY",
         orderStatus: "PENDING",
         paymentStatus: "UNPAID",
         createdAt,
@@ -235,7 +232,7 @@ const makeState = ({ attemptId = "a".repeat(32), expiresAt = new Date(Date.now()
     const attempt = {
         id: attemptId,
         orderId: order.id,
-        provider: "MOMO",
+        provider: "VNPAY",
         amount: 100_000,
         status: "PENDING",
         providerTransactionId: null,
@@ -298,25 +295,6 @@ const headersFor = (id = "user-test-01", role = "user", csrf = false) => {
     return headers;
 };
 
-const signMomo = (fields) => {
-    const data = [
-        `accessKey=${process.env.MOMO_ACCESS_KEY}`,
-        `amount=${fields.amount}`,
-        `extraData=${fields.extraData}`,
-        `message=${fields.message}`,
-        `orderId=${fields.orderId}`,
-        `orderInfo=${fields.orderInfo}`,
-        `orderType=${fields.orderType}`,
-        `partnerCode=${fields.partnerCode}`,
-        `payType=${fields.payType}`,
-        `requestId=${fields.requestId}`,
-        `responseTime=${fields.responseTime}`,
-        `resultCode=${fields.resultCode}`,
-        `transId=${fields.transId}`
-    ].join("&");
-    return crypto.createHmac("sha256", process.env.MOMO_SECRET_KEY).update(data).digest("hex");
-};
-
 const formEncode = (value) => encodeURIComponent(String(value))
     .replace(/[!'()*~]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)
     .replace(/%20/g, "+");
@@ -354,99 +332,6 @@ beforeEach(() => {
     transactionTail = Promise.resolve();
     sentMail = [];
     smtpDown = false;
-});
-
-test("MoMo retry API creates a unique QR attempt, confirms only a signed callback, and remains idempotent", async () => {
-    const originalFetch = global.fetch;
-    global.fetch = async (_url, options) => {
-        const request = JSON.parse(options.body);
-        const response = {
-            partnerCode: request.partnerCode,
-            orderId: request.orderId,
-            requestId: request.requestId,
-            amount: request.amount,
-            message: "Successful.",
-            payUrl: "https://payment.momo.vn/pay/test",
-            responseTime: Date.now(),
-            resultCode: 0,
-            qrCodeUrl: "000201010212TESTQR"
-        };
-        const signatureData = [
-            `accessKey=${process.env.MOMO_ACCESS_KEY}`,
-            `amount=${response.amount}`,
-            `message=${response.message}`,
-            `orderId=${response.orderId}`,
-            `partnerCode=${response.partnerCode}`,
-            `payUrl=${response.payUrl}`,
-            `requestId=${response.requestId}`,
-            `responseTime=${response.responseTime}`,
-            `resultCode=${response.resultCode}`
-        ].join("&");
-        response.signature = crypto.createHmac("sha256", process.env.MOMO_SECRET_KEY).update(signatureData).digest("hex");
-        return { ok: true, json: async () => response };
-    };
-
-    try {
-        const response = await originalFetch(`${baseUrl}/api/payments/orders/ORD-TEST-01/attempts`, {
-            method: "POST",
-            headers: { ...headersFor("user-test-01", "user", true), "Content-Type": "application/json" },
-            body: JSON.stringify({ provider: "MOMO" })
-        });
-        assert.equal(response.status, 201);
-        const { data: attempt } = await response.json();
-        assert.notEqual(attempt.id, "a".repeat(32));
-        assert.equal(attempt.provider, "MOMO");
-        assert.equal(attempt.status, "PENDING");
-        assert.match(attempt.qrDataUrl, /^data:image\/png;base64,/);
-        assert.equal(attempt.paymentUrl, "https://payment.momo.vn/pay/test");
-        const remainingMs = Date.parse(attempt.expiresAt) - Date.now();
-        assert.ok(remainingMs > 295_000 && remainingMs <= 300_000);
-        const activeRetry = await originalFetch(`${baseUrl}/api/payments/orders/ORD-TEST-01/attempts`, {
-            method: "POST",
-            headers: { ...headersFor("user-test-01", "user", true), "Content-Type": "application/json" },
-            body: JSON.stringify({ provider: "VNPAY" })
-        });
-        assert.equal(activeRetry.status, 409);
-        assert.equal((await activeRetry.json()).error.code, "PAYMENT_ATTEMPT_ACTIVE");
-        assert.equal(state.paymentAttempts.size, 2);
-        assert.equal(state.paymentAttempts.get("a".repeat(32)).status, "EXPIRED");
-        assert.equal(state.productVariants.get(1).stock, 0);
-
-        const callback = {
-            amount: 100_000,
-            partnerCode: process.env.MOMO_PARTNER_CODE,
-            orderId: attempt.id,
-            requestId: attempt.id,
-            extraData: "",
-            message: "Successful.",
-            orderInfo: "Payment attempt",
-            orderType: "momo_wallet",
-            payType: "qr",
-            responseTime: Date.now(),
-            resultCode: 0,
-            transId: 987654321
-        };
-        callback.signature = signMomo(callback);
-        const paid = await originalFetch(`${baseUrl}/api/payments/momo/callback`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(callback)
-        });
-        assert.equal(paid.status, 204);
-        assert.equal(state.orders.get("ORD-TEST-01").paymentStatus, "PAID");
-        assert.equal(state.paymentAttempts.get(attempt.id).status, "SUCCEEDED");
-        assert.equal(state.productVariants.get(1).stock, 0);
-
-        const duplicate = await originalFetch(`${baseUrl}/api/payments/momo/callback`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(callback)
-        });
-        assert.equal(duplicate.status, 204);
-        assert.equal(state.productVariants.get(1).stock, 0);
-    } finally {
-        global.fetch = originalFetch;
-    }
 });
 
 test("VNPay signed success after expiry releases stock once and stays in reconciliation", async () => {
@@ -576,27 +461,56 @@ test("payment initiation uses the HTTPS origin when APP_ORIGIN also lists local 
     }
 });
 
-test("PAYMENT_ENV=sandbox sends MoMo to its test API and builds VNPay sandbox URLs", async () => {
+test("PAYMENT_ENV=sandbox builds VNPay sandbox URLs", async () => {
     process.env.PAYMENT_ENV = "sandbox";
-    const originalFetch = global.fetch;
-    let momoUrl;
-    global.fetch = async (url) => { momoUrl = String(url); throw new Error("stop after capturing URL"); };
-    const post = (provider) => originalFetch(`${baseUrl}/api/payments/orders/ORD-TEST-01/attempts`, {
-        method: "POST",
-        headers: { ...headersFor("user-test-01", "user", true), "Content-Type": "application/json" },
-        body: JSON.stringify({ provider })
-    });
     try {
-        await post("MOMO");
-        assert.equal(momoUrl, "https://test-payment.momo.vn/v2/gateway/api/create");
-        const vnpay = await post("VNPAY");
+        const vnpay = await fetch(`${baseUrl}/api/payments/orders/ORD-TEST-01/attempts`, {
+            method: "POST",
+            headers: { ...headersFor("user-test-01", "user", true), "Content-Type": "application/json" },
+            body: JSON.stringify({ provider: "VNPAY" })
+        });
         assert.equal(vnpay.status, 201, await vnpay.clone().text());
         const paymentUrl = new URL((await vnpay.json()).data.paymentUrl);
         assert.equal(paymentUrl.origin + paymentUrl.pathname, "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html");
     } finally {
-        global.fetch = originalFetch;
         process.env.PAYMENT_ENV = "production";
     }
+});
+
+test("MoMo and bank transfer are no longer accepted, at checkout or for a payment retry", async () => {
+    state = makeState({ stock: 5 });
+    for (const paymentMethod of ["MOMO", "BANKING"]) {
+        const response = await fetch(`${baseUrl}/api/checkout/1`, {
+            method: "POST",
+            headers: { ...headersFor("user-test-01", "user", true), "Content-Type": "application/json" },
+            body: JSON.stringify({
+                quantity: 1,
+                customerName: "Test Buyer",
+                customerPhone: "0901234567",
+                customerAddress: "123 Test Street",
+                paymentMethod
+            })
+        });
+        assert.equal(response.status, 400, paymentMethod);
+    }
+    assert.equal(state.orders.size, 1);
+    assert.equal(state.productVariants.get(1).stock, 5);
+
+    const retry = await fetch(`${baseUrl}/api/payments/orders/ORD-TEST-01/attempts`, {
+        method: "POST",
+        headers: { ...headersFor("user-test-01", "user", true), "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: "MOMO" })
+    });
+    assert.equal(retry.status, 400);
+    assert.equal((await retry.json()).error.code, "PAYMENT_METHOD_INVALID");
+    assert.equal(state.paymentAttempts.size, 1);
+
+    const callback = await fetch(`${baseUrl}/api/payments/momo/callback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
+    });
+    assert.equal(callback.status, 404);
 });
 
 test("retry rejects when inventory was sold after an expired attempt released its reservation", async () => {
@@ -672,7 +586,7 @@ test("signed VNPay failure releases reserved stock once and leaves the order unp
     assert.equal(state.productVariants.get(1).stock, 1);
 });
 
-test("initial checkout keeps COD and BANKING compatible and passes VNPay checkout IP", async () => {
+test("initial checkout keeps COD working and passes VNPay checkout IP", async () => {
     state = makeState({ stock: 5 });
     const checkout = async (paymentMethod) => fetch(`${baseUrl}/api/checkout/1`, {
         method: "POST",
@@ -692,13 +606,6 @@ test("initial checkout keeps COD and BANKING compatible and passes VNPay checkou
     assert.equal(codOrder.paymentMethod, "Thanh toán khi nhận hàng (COD)");
     assert.equal(codOrder.paymentStatus, "UNPAID");
     assert.equal(codOrder.paymentAttempt, undefined);
-
-    const bankingResponse = await checkout("BANKING");
-    assert.equal(bankingResponse.status, 201);
-    const bankingOrder = (await bankingResponse.json()).data;
-    assert.equal(bankingOrder.paymentMethod, "Chuyển khoản ngân hàng");
-    assert.equal(bankingOrder.paymentStatus, "UNPAID");
-    assert.equal(bankingOrder.paymentAttempt, undefined);
 
     const vnPayResponse = await checkout("VNPAY");
     assert.equal(vnPayResponse.status, 201);
@@ -757,10 +664,11 @@ test("checkout uses the selected variant price and stock and snapshots its SKU a
 
 test("provider initialization failure preserves the same unpaid order and releases its reservation", async () => {
     state = makeState({ stock: 5 });
-    const originalFetch = global.fetch;
-    global.fetch = async () => { throw new Error("mock MoMo network outage"); };
+    const vnpay = require("../src/services/payment-providers/vnpay");
+    const originalCreate = vnpay.createPayment;
+    vnpay.createPayment = async () => { throw new Error("mock VNPay outage"); };
     try {
-        const response = await originalFetch(`${baseUrl}/api/checkout/1`, {
+        const response = await fetch(`${baseUrl}/api/checkout/1`, {
             method: "POST",
             headers: { ...headersFor("user-test-01", "user", true), "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -768,7 +676,7 @@ test("provider initialization failure preserves the same unpaid order and releas
                 customerName: "Test Buyer",
                 customerPhone: "0901234567",
                 customerAddress: "123 Test Street",
-                paymentMethod: "MOMO"
+                paymentMethod: "VNPAY"
             })
         });
         assert.equal(response.status, 201);
@@ -779,60 +687,7 @@ test("provider initialization failure preserves the same unpaid order and releas
         assert.equal(state.orders.get(order.id).paymentStatus, "UNPAID");
         assert.equal(state.productVariants.get(1).stock, 5);
     } finally {
-        global.fetch = originalFetch;
-    }
-});
-
-test("MoMo rejects the screenshot-sized order before HTTP and the same order retries through VNPay", async () => {
-    state = makeState({ stock: 7 });
-    state.productVariants.get(1).price = 34_990_000;
-    const originalFetch = global.fetch;
-    let providerRequests = 0;
-    global.fetch = async () => {
-        providerRequests += 1;
-        throw new Error("MoMo should reject this amount before HTTP");
-    };
-    try {
-        const checkout = await originalFetch(`${baseUrl}/api/checkout/1`, {
-            method: "POST",
-            headers: { ...headersFor("user-test-01", "user", true), "Content-Type": "application/json" },
-            body: JSON.stringify({
-                quantity: 7,
-                customerName: "Test Buyer",
-                customerPhone: "0901234567",
-                customerAddress: "123 Test Street",
-                paymentMethod: "MOMO"
-            })
-        });
-        assert.equal(checkout.status, 201);
-        const order = (await checkout.json()).data;
-        assert.equal(order.totalPrice, 245_030_000);
-        assert.equal(order.orderStatus, "PENDING");
-        assert.equal(order.paymentStatus, "UNPAID");
-        assert.equal(order.paymentAttempt.provider, "MOMO");
-        assert.equal(order.paymentAttempt.amount, 245_030_000);
-        assert.equal(order.paymentAttempt.status, "FAILED");
-        assert.equal(state.productVariants.get(1).stock, 7);
-        assert.equal(providerRequests, 0);
-
-        const retry = await originalFetch(`${baseUrl}/api/payments/orders/${encodeURIComponent(order.id)}/attempts`, {
-            method: "POST",
-            headers: { ...headersFor("user-test-01", "user", true), "Content-Type": "application/json" },
-            body: JSON.stringify({ provider: "VNPAY" })
-        });
-        assert.equal(retry.status, 201, await retry.clone().text());
-        const attempt = (await retry.json()).data;
-        const paymentUrl = new URL(attempt.paymentUrl);
-        assert.equal(attempt.orderId, order.id);
-        assert.equal(attempt.provider, "VNPAY");
-        assert.equal(attempt.amount, 245_030_000);
-        assert.equal(attempt.status, "PENDING");
-        assert.equal(paymentUrl.searchParams.get("vnp_Amount"), "24503000000");
-        assert.equal(state.orders.get(order.id).paymentStatus, "UNPAID");
-        assert.equal(state.productVariants.get(1).stock, 0);
-        assert.equal(providerRequests, 0);
-    } finally {
-        global.fetch = originalFetch;
+        vnpay.createPayment = originalCreate;
     }
 });
 
@@ -910,27 +765,13 @@ test("cancelling an order appends CANCELLED once, even when cancelled again", as
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
 
-const momoCallback = (attemptId, resultCode = 0) => {
-    const callback = {
-        amount: 100_000,
-        partnerCode: process.env.MOMO_PARTNER_CODE,
-        orderId: attemptId,
-        requestId: attemptId,
-        extraData: "",
-        message: resultCode === 0 ? "Successful." : "Failed.",
-        orderInfo: "Payment attempt",
-        orderType: "momo_wallet",
-        payType: "qr",
-        responseTime: Date.now(),
-        resultCode,
-        transId: 987654321
-    };
-    callback.signature = signMomo(callback);
-    return fetch(`${baseUrl}/api/payments/momo/callback`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(callback)
-    });
+// Sends a signed VNPay IPN for the attempt and resolves to the RspCode VNPay would read ("00" = accepted).
+const vnpayIpn = async (attemptId, responseCode = "00") => {
+    const fields = { ...vnpayFields(attemptId), vnp_ResponseCode: responseCode, vnp_TransactionStatus: responseCode };
+    fields.vnp_SecureHash = signVnPay(fields);
+    const response = await fetch(`${baseUrl}/api/payments/vnpay/ipn?${new URLSearchParams(fields)}`);
+    assert.equal(response.status, 200);
+    return (await response.json()).RspCode;
 };
 
 const livePendingAttempt = () => {
@@ -969,16 +810,16 @@ test("a COD order sends one confirmation to the account email with the order det
     assert.ok(!mail.html.includes("<b>&</b>"));
 });
 
-test("a MoMo order is confirmed once when payment succeeds, and repeated callbacks send nothing more", async () => {
+test("a VNPay order is confirmed once when payment succeeds, and repeated IPNs send nothing more", async () => {
     const attemptId = livePendingAttempt();
-    assert.equal((await momoCallback(attemptId)).status, 204);
+    assert.equal(await vnpayIpn(attemptId), "00");
     await settle();
     assert.equal(sentMail.length, 1);
     assert.equal(sentMail[0].to, "buyer@example.test");
     assert.ok(sentMail[0].text.includes("ORD-TEST-01"));
 
-    assert.equal((await momoCallback(attemptId)).status, 204);
-    assert.equal((await momoCallback(attemptId)).status, 204);
+    assert.equal(await vnpayIpn(attemptId), "00");
+    assert.equal(await vnpayIpn(attemptId), "00");
     await settle();
     assert.equal(sentMail.length, 1);
 });
@@ -995,7 +836,7 @@ test("a VNPay order is confirmed once on a signed success and not again on the r
     assert.equal(sentMail.length, 1);
 });
 
-test("no confirmation is sent while a MoMo or VNPay order is awaiting payment, after a failed payment, or on a late success", async () => {
+test("no confirmation is sent while a VNPay order is awaiting payment, after a failed payment, or on a late success", async () => {
     state = makeState({ stock: 5 });
     const created = await postCheckout("VNPAY");
     assert.equal(created.status, 201);
@@ -1004,12 +845,12 @@ test("no confirmation is sent while a MoMo or VNPay order is awaiting payment, a
 
     // A provider failure.
     const failedAttempt = livePendingAttempt();
-    assert.equal((await momoCallback(failedAttempt, 1006)).status, 204);
+    assert.equal(await vnpayIpn(failedAttempt, "24"), "00");
     // A success that arrives after the attempt expired (LATE_SUCCESS).
     state.paymentAttempts.set("b".repeat(32), {
         ...state.paymentAttempts.get(failedAttempt), id: "b".repeat(32), status: "PENDING", expiresAt: new Date(Date.now() - 1000), completedAt: null
     });
-    assert.equal((await momoCallback("b".repeat(32))).status, 204);
+    assert.equal(await vnpayIpn("b".repeat(32)), "00");
     assert.equal(state.paymentAttempts.get("b".repeat(32)).status, "LATE_SUCCESS");
     await settle();
     assert.equal(sentMail.length, 0);
@@ -1027,7 +868,7 @@ test("an SMTP failure is logged and never fails the checkout or the payment call
         assert.equal((await cod.json()).success, true);
 
         const attemptId = livePendingAttempt();
-        assert.equal((await momoCallback(attemptId)).status, 204);
+        assert.equal(await vnpayIpn(attemptId), "00");
         assert.equal(state.orders.get("ORD-TEST-01").paymentStatus, "PAID");
         await settle();
     } finally {
@@ -1040,7 +881,7 @@ test("an SMTP failure is logged and never fails the checkout or the payment call
 test("an order whose account has no email address is skipped without error", async () => {
     delete state.users.get("user-test-01").email;
     const attemptId = livePendingAttempt();
-    assert.equal((await momoCallback(attemptId)).status, 204);
+    assert.equal(await vnpayIpn(attemptId), "00");
     await settle();
     assert.equal(sentMail.length, 0);
 });
@@ -1061,7 +902,7 @@ test("the confirmation shows points used and their value when the order redeemed
 test("the confirmation words the points by when they are added: after payment online, already added once credited", () => {
     const { renderOrderConfirmation } = require("../src/auth/mailer");
     const base = { id: "ORD-W", createdAt: new Date().toISOString(), customer: {}, items: [], subtotal: 100_000, shippingFee: 0, discount: 0, pointsEarned: 10, totalPrice: 100_000 };
-    assert.match(renderOrderConfirmation({ ...base, paymentMethod: "MOMO" }).text, /sẽ nhận được 10 điểm thưởng.*sau khi thanh toán thành công/);
-    assert.match(renderOrderConfirmation({ ...base, paymentMethod: "BANKING" }).text, /sau khi đơn hàng được giao thành công/);
+    assert.match(renderOrderConfirmation({ ...base, paymentMethod: "VNPAY" }).text, /sẽ nhận được 10 điểm thưởng.*sau khi thanh toán thành công/);
+    assert.match(renderOrderConfirmation({ ...base, paymentMethod: "COD" }).text, /sau khi đơn hàng được giao thành công/);
     assert.match(renderOrderConfirmation({ ...base, paymentMethod: "COD", pointsCredited: true }).text, /đã được cộng vào tài khoản/);
 });

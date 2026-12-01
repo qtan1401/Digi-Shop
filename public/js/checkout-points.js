@@ -101,7 +101,7 @@
         const pay = api.payState();
         warn.hidden = pay.reason !== "zero-online";
         warn.innerHTML = pay.reason === "zero-online"
-            ? `${icon("circle-alert")}<span>Điểm đã dùng bù hết tổng thanh toán nên không thể thanh toán qua MoMo/VNPay. Hãy chọn COD hoặc chuyển khoản, hoặc dùng ít điểm hơn.</span>`
+            ? `${icon("circle-alert")}<span>Điểm đã dùng bù hết tổng thanh toán nên không thể thanh toán qua VNPay. Hãy chọn COD hoặc dùng ít điểm hơn.</span>`
             : "";
     };
 

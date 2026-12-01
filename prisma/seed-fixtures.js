@@ -26,7 +26,6 @@ const RECENT_WINDOW = 48 * HOUR;
 
 const PAYMENT = {
     COD: "Thanh toán khi nhận hàng (COD)",
-    MOMO: "MOMO",
     VNPAY: "VNPAY"
 };
 
@@ -187,12 +186,12 @@ const VOUCHER_PLAN = [
     { daysAgo: 9, codes: ["OFF15"] }
 ];
 
-// Recent orders (last 48 hours): status mix, with at least one stale unpaid COD and one stale paid MOMO/VNPAY PENDING order.
+// Recent orders (last 48 hours): status mix, with at least one stale unpaid COD and one stale paid VNPAY PENDING order.
 const RECENT_ORDERS = [
-    { hoursAgo: 46, method: "MOMO", orderStatus: "SHIPPED", paymentStatus: "PAID", vouchers: [] },
+    { hoursAgo: 46, method: "VNPAY", orderStatus: "SHIPPED", paymentStatus: "PAID", vouchers: [] },
     { hoursAgo: 36, method: "VNPAY", orderStatus: "CANCELLED", paymentStatus: "REFUNDED", vouchers: ["SALE5"] },
     { hoursAgo: 30, method: "COD", orderStatus: "PENDING", paymentStatus: "UNPAID", vouchers: [] },
-    { hoursAgo: 27, method: "MOMO", orderStatus: "PENDING", paymentStatus: "PAID", vouchers: [] },
+    { hoursAgo: 27, method: "VNPAY", orderStatus: "PENDING", paymentStatus: "PAID", vouchers: [] },
     { hoursAgo: 20, method: "VNPAY", orderStatus: "PROCESSING", paymentStatus: "PAID", vouchers: [] },
     { hoursAgo: 10, method: "COD", orderStatus: "CANCELLED", paymentStatus: "UNPAID", vouchers: [] },
     { hoursAgo: 5, method: "COD", orderStatus: "PENDING", paymentStatus: "UNPAID", vouchers: [] },
@@ -626,7 +625,7 @@ function buildCustomerPool(users) {
     return users.map((user, index) => ({ index, createdAt: Date.parse(user.createdAt), weight: 0.4 + 3 * random.next() ** 2 }));
 }
 
-const pickMethod = (roll) => (roll < 0.5 ? "COD" : roll < 0.78 ? "MOMO" : "VNPAY");
+const pickMethod = (roll) => (roll < 0.5 ? "COD" : "VNPAY");
 
 /** Order status by age in days (>= 2): old orders are delivered or cancelled, young ones are still on their way. */
 function pickStatus(age, roll) {
@@ -751,13 +750,13 @@ function assignVouchers(specs, vouchers, reference) {
 }
 
 /**
- * Loyalty rule (GLOSSARY "Points earned"): a cash-on-delivery or bank-transfer order credits its points on delivery, an
- * online (MoMo/VNPay) order when its payment succeeded; a cancelled order credits nothing. Seeded online orders marked
+ * Loyalty rule (GLOSSARY "Points earned"): a cash-on-delivery order credits its points on delivery, an
+ * online (VNPay) order when its payment succeeded; a cancelled order credits nothing. Seeded online orders marked
  * PAID succeeded, and every DELIVERED seed order is PAID.
  */
 const isPointsCredited = (spec) => {
     if (spec.orderStatus === "CANCELLED" || spec.paymentStatus !== "PAID") return false;
-    return spec.orderStatus === "DELIVERED" || spec.method === "MOMO" || spec.method === "VNPAY";
+    return spec.orderStatus === "DELIVERED" || spec.method === "VNPAY";
 };
 
 /** The statuses an order went through, oldest first, ending on its current status at `updatedAt`. */

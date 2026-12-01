@@ -375,8 +375,8 @@
         if (state.blockedMessage && state.blockedCode) return { ready: false, total: null, reason: "blocked" };
         if (state.status === "loading" || state.stale) return { ready: false, total: null, reason: "loading" };
         if (state.status === "error") return state.codes.length ? { ready: false, total: null, reason: "error" } : { ready: true, total: null, reason: "" };
-        // Điểm bù hết tổng tiền thì MoMo/VNPay không tạo được giao dịch (số tiền tối thiểu 1₫): chỉ COD / chuyển khoản.
-        const online = ["MOMO", "VNPAY"].includes(hooks.getPaymentMethod?.());
+        // Điểm bù hết tổng tiền thì VNPay không tạo được giao dịch (số tiền tối thiểu 1₫): chỉ COD.
+        const online = hooks.getPaymentMethod?.() === "VNPAY";
         if (online && state.quote && state.quote.totalPrice < 1) return { ready: false, total: null, reason: "zero-online" };
         return { ready: true, total: state.quote ? state.quote.totalPrice : null, reason: "" };
     };

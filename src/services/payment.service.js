@@ -3,11 +3,10 @@ const QRCode = require("qrcode");
 const paymentRepository = require("../repositories/payment.repository");
 const orderService = require("./order.service");
 const { tokenMatches } = require("./guest-access");
-const momo = require("./payment-providers/momo");
 const vnpay = require("./payment-providers/vnpay");
 
 const EXPIRY_MS = 5 * 60 * 1000;
-const providers = Object.freeze({ MOMO: momo, VNPAY: vnpay });
+const providers = Object.freeze({ VNPAY: vnpay });
 
 const paymentError = (code, message, statusCode = 400) => {
     const error = new Error(message);
@@ -46,20 +45,6 @@ const isSandbox = () => process.env.PAYMENT_ENV === "sandbox";
 const providerConfig = (provider, attempt, request) => {
     const origin = normalizeOrigin();
     const returnUrl = new URL(`/checkouts.html?paymentAttemptId=${encodeURIComponent(attempt.id)}`, origin).href;
-    if (provider === "MOMO") {
-        const config = {
-            partnerCode: process.env.MOMO_PARTNER_CODE,
-            accessKey: process.env.MOMO_ACCESS_KEY,
-            secretKey: process.env.MOMO_SECRET_KEY,
-            redirectUrl: returnUrl,
-            ipnUrl: new URL("/api/payments/momo/callback", origin).href
-        };
-        if (Object.values(config).some((value) => typeof value !== "string" || value.length === 0)) {
-            throw paymentError("PAYMENT_NOT_CONFIGURED", "MoMo chưa được cấu hình", 503);
-        }
-        return isSandbox() ? { ...config, apiUrl: "https://test-payment.momo.vn/v2/gateway/api/create" } : config;
-    }
-
     const config = {
         tmnCode: process.env.VNPAY_TMN_CODE,
         hashSecret: process.env.VNPAY_HASH_SECRET,
@@ -113,9 +98,6 @@ const createProviderPayment = async (order, attempt, request) => {
             order: { ...order, amount: Number(attempt.amount) },
             config: providerConfig(attempt.provider, attempt, request)
         });
-        if (attempt.provider === "MOMO" && !result.qrPayload) {
-            throw new Error("MoMo QR capability is not enabled for this merchant");
-        }
         const stored = await paymentRepository.updateProviderData(attempt.id, {
             qrPayload: result.qrPayload,
             paymentUrl: result.paymentUrl
@@ -168,16 +150,7 @@ const getAttempt = async (id, actor, { guestToken } = {}) => {
 const handleCallback = async (provider, { body, query }) => {
     const adapter = providers[provider];
     if (!adapter) throw paymentError("PAYMENT_PROVIDER_INVALID", "Cổng thanh toán không hợp lệ", 400);
-    let config;
-    if (provider === "MOMO") {
-        config = {
-            partnerCode: process.env.MOMO_PARTNER_CODE,
-            accessKey: process.env.MOMO_ACCESS_KEY,
-            secretKey: process.env.MOMO_SECRET_KEY
-        };
-    } else {
-        config = { tmnCode: process.env.VNPAY_TMN_CODE, hashSecret: process.env.VNPAY_HASH_SECRET };
-    }
+    const config = { tmnCode: process.env.VNPAY_TMN_CODE, hashSecret: process.env.VNPAY_HASH_SECRET };
     const parsed = adapter.parseCallback({ body, query, config });
     if (!parsed.signatureValid) return { accepted: false, code: "INVALID_SIGNATURE" };
     if (typeof parsed.providerReference !== "string" || !Number.isSafeInteger(parsed.amount) || parsed.amount <= 0) {

@@ -8,9 +8,9 @@ process.env.APP_ORIGIN = "https://guest.example.test";
 process.env.PAYMENT_ENV = "production";
 process.env.TRUST_PROXY = "1"; // each request gets its own client IP, so the per-IP rate limits do not couple tests
 process.env.JWT_ACCESS_SECRET = "integration-test-secret-that-is-more-than-thirty-two-bytes";
-process.env.MOMO_PARTNER_CODE = "MOMOPARTNER";
-process.env.MOMO_ACCESS_KEY = "momo-test-access";
-process.env.MOMO_SECRET_KEY = "momo-test-secret";
+process.env.VNPAY_TMN_CODE = "VNPAYTMN";
+process.env.VNPAY_HASH_SECRET = "vnpay-test-secret";
+process.env.VNPAY_IPN_URL = `${process.env.APP_ORIGIN}/api/payments/vnpay/ipn`;
 
 // Emails go through the real mailer; only the SMTP transport underneath nodemailer is faked.
 process.env.SMTP_HOST = "smtp.example.test";
@@ -373,7 +373,7 @@ const app = require("../src/app");
 const paymentService = require("../src/services/payment.service");
 const orderService = require("../src/services/order.service");
 const { createAuthService } = require("../src/services/auth.service");
-const momo = require("../src/services/payment-providers/momo");
+const vnpay = require("../src/services/payment-providers/vnpay");
 
 const makeState = () => ({
     dbNow: undefined,
@@ -440,20 +440,20 @@ const isConfirmation = (message) => /Xác nhận đơn hàng/.test(message.subje
 let server;
 let baseUrl;
 let originalInitialize;
-let originalMomoCreate;
+let originalVnpayCreate;
 before(async () => {
     server = app.listen(0, "127.0.0.1");
     await new Promise((resolve) => server.once("listening", resolve));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
     originalInitialize = paymentService.initializeAttempt;
-    originalMomoCreate = momo.createPayment;
+    originalVnpayCreate = vnpay.createPayment;
     // The provider call is not under test; keep the attempt PENDING like a healthy initiation.
-    momo.createPayment = async () => ({ qrPayload: "000201TESTQR", paymentUrl: "https://payment.momo.vn/pay/test" });
+    vnpay.createPayment = async () => ({ qrPayload: null, paymentUrl: "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?test=1" });
     paymentService.initializeAttempt = async (_order, attempt) => ({ id: attempt.id, amount: attempt.amount, status: "PENDING" });
 });
 after(async () => {
     paymentService.initializeAttempt = originalInitialize;
-    momo.createPayment = originalMomoCreate;
+    vnpay.createPayment = originalVnpayCreate;
     if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 beforeEach(() => {
@@ -663,7 +663,7 @@ test("an administrator's email leaves the order unattached and uncredited with a
     assert.equal(mailsTo("boss@example.test").filter(isAccountEmail).length, 0);
     assert.equal(mailsTo("boss@example.test").filter(isConfirmation).length, 1);
 
-    const online = await (await guestBuyNow("boss@example.test", { paymentMethod: "MOMO" })).json();
+    const online = await (await guestBuyNow("boss@example.test", { paymentMethod: "VNPAY" })).json();
     const read = await send("GET", `/api/payments/attempts/${online.data.paymentAttempt.id}`, undefined, { token: online.data.guestAccessToken });
     assert.equal(read.status, 200, "the token still authorises an order that has no owner");
     assert.equal((await send("GET", `/api/payments/attempts/${online.data.paymentAttempt.id}`)).status, 401);
@@ -744,7 +744,7 @@ test("the guest quote is rate limited too, with a higher allowance", async () =>
 // ── Payment attempts for guests ─────────────────────────────────────────────
 
 const onlineGuestOrder = async (email = "pay.guest@example.test") => {
-    const response = await guestCart(email, { paymentMethod: "MOMO" });
+    const response = await guestCart(email, { paymentMethod: "VNPAY" });
     const body = await response.json();
     assert.equal(response.status, 201);
     return { order: body.data, attemptId: body.data.paymentAttempt.id, token: body.data.guestAccessToken };
@@ -790,14 +790,14 @@ test("a guest retries payment after the attempt expired, with the right token on
     assert.equal(state.productVariants.get(1).stock, 10, "expiry gave the stock back");
 
     const retryPath = `/api/payments/orders/${order.id}/attempts`;
-    assert.equal((await send("POST", retryPath, { provider: "MOMO" })).status, 401);
-    assert.equal((await send("POST", retryPath, { provider: "MOMO" }, { token: "wrong-token" })).status, 404);
-    assert.equal((await send("POST", retryPath, { provider: "MOMO" }, { as: ["user-2", "user"] })).status, 404);
-    assert.equal((await send("POST", retryPath, { provider: "MOMO" }, { as: ["user-2", "user"], token: "wrong-token" })).status, 404);
-    assert.equal((await send("POST", retryPath, { provider: "MOMO" }, { token, csrf: false })).status, 403);
+    assert.equal((await send("POST", retryPath, { provider: "VNPAY" })).status, 401);
+    assert.equal((await send("POST", retryPath, { provider: "VNPAY" }, { token: "wrong-token" })).status, 404);
+    assert.equal((await send("POST", retryPath, { provider: "VNPAY" }, { as: ["user-2", "user"] })).status, 404);
+    assert.equal((await send("POST", retryPath, { provider: "VNPAY" }, { as: ["user-2", "user"], token: "wrong-token" })).status, 404);
+    assert.equal((await send("POST", retryPath, { provider: "VNPAY" }, { token, csrf: false })).status, 403);
     assert.equal(state.paymentAttempts.size, 1, "none of the refused calls created an attempt");
 
-    const retry = await send("POST", retryPath, { provider: "MOMO" }, { token });
+    const retry = await send("POST", retryPath, { provider: "VNPAY" }, { token });
     assert.equal(retry.status, 201);
     assert.equal(state.paymentAttempts.size, 2);
     assert.equal(state.productVariants.get(1).stock, 9);
@@ -808,7 +808,7 @@ test("confirmation of an online guest order goes to the typed email, only after 
     await waitFor(() => sentMail.length >= 1);
     assert.equal(sentMail.filter(isConfirmation).length, 0, "an online order is not confirmed while unpaid");
     const result = await require("../src/repositories/payment.repository").processCallback({
-        provider: "MOMO", providerReference: attemptId, amount: order.totalPrice, successful: true
+        provider: "VNPAY", providerReference: attemptId, amount: order.totalPrice, successful: true
     });
     assert.equal(result.firstTransition, true);
     assert.equal(await orderService.sendOrderConfirmation(order.id), true);

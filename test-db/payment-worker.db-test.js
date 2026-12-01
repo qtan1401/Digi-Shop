@@ -38,7 +38,7 @@ if (process.env.npm_lifecycle_event !== "test:db" || !process.env.TEST_DATABASE_
             discount: 100
         });
         await db.productVariant.update({ where: { id: variant.id }, data: { stock: 0 } });
-        await db.order.update({ where: { id: order.id }, data: { paymentMethod: "MOMO" } });
+        await db.order.update({ where: { id: order.id }, data: { paymentMethod: "VNPAY" } });
         await db.orderVoucher.create({ data: {
             orderId: order.id,
             voucherId: voucher.id,
@@ -50,7 +50,7 @@ if (process.env.npm_lifecycle_event !== "test:db" || !process.env.TEST_DATABASE_
         await db.paymentAttempt.create({ data: {
             id: `attempt-${order.id}`,
             orderId: order.id,
-            provider: "MOMO",
+            provider: "VNPAY",
             amount: 900,
             status: "PENDING",
             expiresAt: new Date(Date.now() - 60_000)
