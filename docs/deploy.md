@@ -99,6 +99,26 @@ SMTP2GO không dùng được với Gmail: trang đăng ký từ chối địa c
 - **VNPay sandbox:** IPN `GET https://<tên-dịch-vụ>.onrender.com/api/payments/vnpay/ipn`.
 - Giữ `PAYMENT_ENV=sandbox`. Test mỗi cổng một giao dịch và xác nhận đơn, tồn kho cập nhật đúng một lần.
 
+## 8a. CI/CD với GitHub Actions (bonus)
+
+`.github/workflows/ci.yml` chạy trên mỗi lần push lên `master`, mỗi pull request, và chạy tay được ở tab **Actions**
+(nút **Run workflow**). Có ba job song song:
+
+| Job | Nội dung |
+|---|---|
+| Unit and integration tests | `npm ci`, `prisma generate`, `npm test` |
+| PostgreSQL contract tests | PostgreSQL 17 trong service container, `npm run test:db` (migration, seed, ràng buộc, đồng thời, dashboard, review events) |
+| Docker image build | `docker build` đúng `Dockerfile` mà Render dùng |
+
+Phần CD: `render.yaml` đặt `autoDeployTrigger: checksPass`, nên Render chỉ deploy commit trên `master` **sau khi cả ba job
+xanh**. Job đỏ thì bản đang chạy giữ nguyên. Đổi giá trị này trong Blueprint cần **Manual sync** rồi **Approve** trên
+Render như các thay đổi Blueprint khác. Mật khẩu admin và `JWT_ACCESS_SECRET` trong CI là giá trị ngẫu nhiên sinh mỗi lần
+chạy (che trong log), không có secret nào trong repo hay GitHub Secrets.
+
+Bằng chứng cho mục bonus: chụp tab **Actions** (danh sách lần chạy xanh và một lần chạy đỏ nếu có), trang chi tiết một
+lần chạy có ba job, và trang **Events** của dịch vụ trên Render cho thấy deploy diễn ra sau khi check qua. Đặt các ảnh vào
+thư mục `Bonus` của bài nộp.
+
 ## 9. Kiểm thử trước buổi chấm
 
 Trên URL công khai: mua hàng khách vãng lai (checkout 3 bước, COD), đăng nhập email và Google, quên mật khẩu, voucher, điểm thưởng, đánh giá realtime (hai tab), admin (sản phẩm, danh mục & thẻ, đơn, người dùng, dashboard năm/quý/tháng/tuần), tải một ảnh sản phẩm (URL phải thuộc `res.cloudinary.com` và còn hiện sau khi deploy lại). Kiểm tra ở 360px.

@@ -9,7 +9,8 @@ services:
     plan: free
     region: singapore
     healthCheckPath: /healthz
-    autoDeployTrigger: commit
+    # CD: deploy a master commit only after its GitHub Actions checks pass (.github/workflows/ci.yml).
+    autoDeployTrigger: checksPass
     envVars:
       # One instance on Render's free plan: keep throttling and review events in this process
       # so Neon is not woken up for them. Multi-instance mode is demonstrated locally (npm run cluster).

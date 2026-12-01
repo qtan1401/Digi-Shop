@@ -1,0 +1,84 @@
+# CI/CD: every push and pull request runs the unit tests, the PostgreSQL contract tests and a Docker build.
+# Render deploys master only after these checks pass (render.yaml: autoDeployTrigger: checksPass).
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Never contacted: npm test uses in-memory stores, but some modules read the setting at load time.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/unused_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma generate
+      - run: npm test
+
+  database:
+    name: PostgreSQL contract tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: digishop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/digishop_test
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/digishop_test
+      DB_SSL: "false"
+      APP_ORIGIN: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Generate throwaway secrets for this run
+        run: |
+          jwt="$(openssl rand -hex 32)"
+          admin="$(openssl rand -hex 16)"
+          echo "::add-mask::$jwt"
+          echo "::add-mask::$admin"
+          echo "JWT_ACCESS_SECRET=$jwt" >> "$GITHUB_ENV"
+          echo "ADMIN_DEFAULT_PASSWORD=$admin" >> "$GITHUB_ENV"
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma generate
+      - run: npm run test:db
+
+  docker:
+    name: Docker image build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag digishop:ci .
