@@ -70,7 +70,7 @@ Script áp dụng toàn bộ migration, rồi seed dữ liệu mẫu (sản ph�
 
 Nếu không dùng Blueprint, tạo **New → Web Service**, chọn repo, **Language/Runtime: Docker**, **Region: Singapore**, **Instance type: Free**, **Health Check Path: `/healthz`**, rồi nhập các biến theo bảng ở trên và theo `deploy/render.env.example`.
 
-MoMo và VNPay là tuỳ chọn: bỏ trống thì hai phương thức này không dùng được, COD và chuyển khoản vẫn chạy. Có khoá sandbox thì thêm vào **Environment** sau (xem mục 8).
+VNPay là tuỳ chọn: bỏ trống thì VNPay không dùng được, COD vẫn chạy. Có khoá sandbox thì thêm vào **Environment** sau (xem mục 8).
 
 ## 6a. Email trên Render Free (bắt buộc đọc)
 
@@ -95,9 +95,23 @@ SMTP2GO không dùng được với Gmail: trang đăng ký từ chối địa c
 ## 8. Google OAuth và cổng thanh toán sandbox
 
 - **Google:** trong Google Cloud Console → Credentials → OAuth client → **Authorized JavaScript origins**, thêm `https://<tên-dịch-vụ>.onrender.com`. App xác minh Google ID token qua `POST /api/auth/google`, không dùng redirect URI. (Việc này cần dự án Google Cloud có sẵn client ID; không bắt buộc bật billing.)
-- **MoMo sandbox:** IPN/callback `POST https://<tên-dịch-vụ>.onrender.com/api/payments/momo/callback`; trang quay về là `.../checkouts.html?paymentAttemptId=...`.
 - **VNPay sandbox:** IPN `GET https://<tên-dịch-vụ>.onrender.com/api/payments/vnpay/ipn`.
 - Giữ `PAYMENT_ENV=sandbox`. Test mỗi cổng một giao dịch và xác nhận đơn, tồn kho cập nhật đúng một lần.
+
+## 8b. Trợ lý mua sắm AI (bonus)
+
+Thêm `GEMINI_API_KEY` (key lấy ở Google AI Studio, gói miễn phí) vào **Environment** của dịch vụ rồi deploy lại.
+`GEMINI_MODEL` đã có sẵn trong `render.yaml` (`gemini-flash-lite-latest`). Thiếu key hoặc hết quota thì trợ lý vẫn trả
+sản phẩm lọc theo danh mục và giá, có ghi chú "Gợi ý theo bộ lọc, chưa qua AI".
+
+- Endpoint `POST /api/chat`, giới hạn 8 câu mỗi phút và 60 câu mỗi giờ cho mỗi IP. Có CSRF như mọi POST khác, tài
+  khoản admin bị chặn.
+- Mỗi câu hỏi gọi Gemini một lần: server lọc trước theo danh mục, giá và tồn kho (tối đa 25 sản phẩm), Gemini đọc mô
+  tả, khối "Thông số kỹ thuật" và các phiên bản, chọn tối đa 3 sản phẩm, mỗi lý do ghi nguồn. Server bỏ mọi sản phẩm
+  không nằm trong danh sách đã lọc. Thẻ sản phẩm lấy từ database.
+- Không gửi thông tin khách (tài khoản, đơn, địa chỉ) lên Gemini.
+- Bằng chứng cho thư mục `Bonus`: ảnh hội thoại "laptop nhẹ, yên tĩnh, pin lâu, dưới 35 triệu" với lý do trích từ
+  thông số và mô tả, một câu ngoài chủ đề bị từ chối, và file `src/services/chat.service.js`.
 
 ## 8a. CI/CD với GitHub Actions (bonus)
 

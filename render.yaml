@@ -22,6 +22,9 @@ services:
         value: cloudinary
       - key: PAYMENT_ENV
         value: sandbox
+      # Shopping assistant (Gemini free tier). Without GEMINI_API_KEY the assistant still answers with filtered products.
+      - key: GEMINI_MODEL
+        value: gemini-flash-lite-latest
       - key: TRUST_PROXY
         value: "1"
       - key: DB_SSL
@@ -56,4 +59,6 @@ services:
       - key: SMTP_PASSWORD
         sync: false
       - key: ADMIN_DEFAULT_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
         sync: false

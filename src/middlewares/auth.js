@@ -46,7 +46,10 @@ const RATE_LIMITS = Object.freeze({
     guestCheckout: Object.freeze({ windowMs: 15 * 60 * 1000, ipMax: 30, identifierMax: 10 }),
     guestQuote: Object.freeze({ windowMs: 15 * 60 * 1000, ipMax: 300, identifierMax: 120 }),
     // Comments without an account (Guest comment): 5 per IP per 15 minutes. Signed-in reviewers are not counted.
-    guestReview: Object.freeze({ windowMs: 15 * 60 * 1000, ipMax: 5, identifierMax: 5 })
+    guestReview: Object.freeze({ windowMs: 15 * 60 * 1000, ipMax: 5, identifierMax: 5 }),
+    // Shopping assistant: every question costs one call to the free AI quota.
+    chat: Object.freeze({ windowMs: 60 * 1000, ipMax: 8, identifierMax: 8 }),
+    chatHourly: Object.freeze({ windowMs: 60 * 60 * 1000, ipMax: 60, identifierMax: 60 })
 });
 
 const normalizeRateIdentifier = (value) =>
@@ -231,7 +234,8 @@ const STOREFRONT_API_PREFIXES = [
     "/api/vouchers",
     "/api/guest",
     "/api/addresses",
-    "/api/profile"
+    "/api/profile",
+    "/api/chat"
 ];
 
 const matchesPrefix = (pathname, prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`);

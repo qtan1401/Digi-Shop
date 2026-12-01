@@ -17,6 +17,7 @@ const addressRoutes = require("./routes/address.routes");
 const profileRoutes = require("./routes/profile.routes");
 const guestRoutes = require("./routes/guest.routes");
 const landingRoutes = require("./routes/landing.routes");
+const chatRoutes = require("./routes/chat.routes");
 const { sendNotFound, handleError } = require("./middlewares/not-found");
 const { parseCookies, ensureCsrfCookie, attachUser, blockAdminFromStorefront } = require("./middlewares/auth");
 const { instanceId } = require("./infra/instance");
@@ -60,6 +61,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/vouchers", voucherRoutes); // Voucher quote for cart/checkout
 app.use("/api/guest", guestRoutes);       // Checkout and voucher quote without signing in
 app.use("/api/landing", landingRoutes);   // Landing page highlights (new, best sellers, per category)
+app.use("/api/chat", chatRoutes);         // Shopping assistant (Gemini) for guests and customers
 app.use("/api/payments", paymentRoutes); // Provider callbacks and customer payment attempts
 
 app.get("/", (req, res) => {
