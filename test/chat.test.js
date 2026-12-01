@@ -221,3 +221,22 @@ test("candidates: a question without a category takes turns across categories in
     assert.equal(candidates.length, 25);
     assert.ok(candidates.some(({ id }) => id === 2000), "the laptop is not crowded out by cheaper mice");
 });
+
+test("answer: a follow-up names the products under discussion, and source tags never stay in the reply", async () => {
+    let request;
+    const service = createChatService({
+        catalog: fakeCatalog,
+        generate: async (input) => { request = input; return { reply: "Chọn MacBook Air M3 vì không quạt [mô tả] và nhẹ (thông số).", picks: [{ productId: 301, reasons: [] }] }; }
+    });
+    const result = await service.answer({
+        message: "nhu cầu học tập thì nên chọn máy nào",
+        history: [
+            { role: "user", text: "so sánh hai laptop" },
+            { role: "assistant", text: "Đây là hai máy.", productIds: [301, 302] }
+        ]
+    });
+    assert.equal(result.reply, "Chọn MacBook Air M3 vì không quạt và nhẹ.");
+    assert.match(request.contents.at(-1).parts[0].text,
+        /SẢN PHẨM ĐANG ĐƯỢC BÀN \(khách vừa xem ở lượt trước\): \[id 301\] MacBook Air M3 13 inch; \[id 302\] Laptop gaming 15 inch\n\nCÂU HỎI CỦA KHÁCH/);
+    assert.match(request.system, /phải trả lời bằng cách so sánh và chọn trong chính các sản phẩm đó/);
+});

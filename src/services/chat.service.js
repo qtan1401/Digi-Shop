@@ -21,6 +21,8 @@ const SYSTEM_PROMPT = [
     "Chỉ được giới thiệu sản phẩm có trong DANH SÁCH ỨNG VIÊN của lượt hỏi, nhận diện bằng số id. Không bịa sản phẩm, giá hay thông số.",
     "Danh sách ứng viên chỉ là một phần đã lọc của cửa hàng, không phải toàn bộ: không bao giờ nói cửa hàng không bán một loại sản phẩm nào. Cửa hàng bán laptop, màn hình, bàn phím, chuột, tai nghe và ổ cứng SSD.",
     "Khi khách nhắc tới sản phẩm đã gợi ý ở lượt trước (\"2 sản phẩm trên\", \"cái thứ hai\", \"so sánh chúng\"), hiểu đó là các sản phẩm ghi trong mục \"Sản phẩm đã gợi ý\" của lượt trước; các sản phẩm này luôn có trong danh sách ứng viên.",
+    "Khi có mục SẢN PHẨM ĐANG ĐƯỢC BÀN và câu hỏi là câu hỏi tiếp về chúng (nên chọn cái nào, cái nào hợp hơn, khác nhau thế nào, cái nào rẻ/nhẹ/pin lâu hơn...), phải trả lời bằng cách so sánh và chọn trong chính các sản phẩm đó, đưa sản phẩm được chọn lên đầu picks. Chỉ thêm sản phẩm khác khi khách xin thêm lựa chọn, hoặc khi không sản phẩm nào đang bàn hợp nhu cầu; khi đó nói rõ đó là gợi ý thêm và vì sao.",
+    "Không chèn nhãn nguồn như [mô tả] hay [thông số] vào reply; nguồn chỉ ghi trong reasons.",
     "Chọn tối đa 3 sản phẩm phù hợp nhất với nhu cầu. Mỗi lý do phải dựa trên một chi tiết cụ thể đọc được trong mô tả, thông số hoặc phiên bản của chính sản phẩm đó, và ghi nguồn tương ứng: \"mô tả\", \"thông số\" hoặc \"phiên bản\".",
     "Không dùng giá làm lý do (giá đã hiện trên thẻ sản phẩm). Không lặp lại tên sản phẩm trong lý do.",
     "Hiểu nhu cầu theo nghĩa, không chỉ theo chữ: ví dụ \"nhẹ\" ứng với trọng lượng thấp, \"yên tĩnh\" ứng với không quạt hoặc chống ồn, \"pin trâu\" ứng với thời lượng pin dài.",
@@ -134,7 +136,9 @@ const fallbackAnswer = (candidates, relaxed) => {
     return { mode: "fallback", reply, products };
 };
 
-const buildContents = (history, candidates, message, relaxed, productsById) => {
+const SOURCE_TAG = /\s*[[(](?:mô tả|thông số|phiên bản)[\])]/giu;
+
+const buildContents = (history, candidates, message, relaxed, productsById, discussed = []) => {
     const contents = history.map((turn) => {
         const shown = (turn.productIds || []).map((id) => productsById.get(id)).filter(Boolean);
         const text = shown.length ? `${turn.text}\n(Sản phẩm đã gợi ý: ${shown.map((product) => `[id ${product.id}] ${product.name}`).join("; ")})` : turn.text;
@@ -142,7 +146,10 @@ const buildContents = (history, candidates, message, relaxed, productsById) => {
     });
     const list = candidates.length ? candidates.map(describeCandidate).join("\n\n") : "(không có sản phẩm nào khớp bộ lọc)";
     const note = relaxed === "budget" ? "\nLưu ý: không có sản phẩm nào trong khoảng giá khách nêu; danh sách dưới đây là cùng loại nhưng ngoài ngân sách, hãy nói rõ điều đó.\n" : "";
-    contents.push({ role: "user", parts: [{ text: `DANH SÁCH ỨNG VIÊN:\n${list}\n${note}\nCÂU HỎI CỦA KHÁCH: ${message}` }] });
+    const focus = discussed.length
+        ? `\nSẢN PHẨM ĐANG ĐƯỢC BÀN (khách vừa xem ở lượt trước): ${discussed.map((product) => `[id ${product.id}] ${product.name}`).join("; ")}\n`
+        : "";
+    contents.push({ role: "user", parts: [{ text: `DANH SÁCH ỨNG VIÊN:\n${list}\n${note}${focus}\nCÂU HỎI CỦA KHÁCH: ${message}` }] });
     return contents;
 };
 
@@ -172,9 +179,12 @@ const createChatService = ({ catalog = loadCatalog, generate = gemini.generateJs
         const shown = turns.filter((turn) => turn.productIds).reverse().flatMap((turn) => turn.productIds)
             .map((id) => productsById.get(id)).filter(Boolean);
         const candidates = [...new Map([...shown, ...selected.candidates].map((product) => [product.id, product])).values()].slice(0, MAX_CANDIDATES);
+        // The products of the latest answer are what "nên chọn máy nào?" is about.
+        const latest = [...turns].reverse().find((turn) => turn.role === "assistant");
+        const discussed = (latest?.productIds || []).map((id) => productsById.get(id)).filter(Boolean);
         try {
-            const result = await generate({ system: SYSTEM_PROMPT, contents: buildContents(turns, candidates, text, relaxed, productsById), schema: RESPONSE_SCHEMA });
-            const reply = typeof result?.reply === "string" ? result.reply.trim().slice(0, 1200) : "";
+            const result = await generate({ system: SYSTEM_PROMPT, contents: buildContents(turns, candidates, text, relaxed, productsById, discussed), schema: RESPONSE_SCHEMA });
+            const reply = typeof result?.reply === "string" ? result.reply.replace(SOURCE_TAG, "").trim().slice(0, 1200) : "";
             if (!reply) throw new gemini.GeminiError("Gemini reply is empty", { code: "GEMINI_EMPTY" });
             const candidatesById = new Map(candidates.map((product) => [product.id, product]));
             return { mode: "ai", reply, products: sanitizePicks(result.picks, candidatesById) };
