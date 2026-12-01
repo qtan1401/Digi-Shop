@@ -9,6 +9,7 @@ const MAX_MESSAGE_LENGTH = 500;
 const MAX_HISTORY_TURNS = 6;
 const MAX_HISTORY_TEXT = 1000;
 const MAX_PICKS = 3;
+const MAX_CANDIDATES = 25;
 const MAX_REASONS = 3;
 const SOURCES = ["mô tả", "thông số", "phiên bản"];
 
@@ -18,6 +19,8 @@ const chatError = (message, statusCode = 400, code = "CHAT_INVALID") =>
 const SYSTEM_PROMPT = [
     "Bạn là trợ lý mua sắm của cửa hàng Digi-Shop, chuyên laptop, màn hình và phụ kiện máy tính.",
     "Chỉ được giới thiệu sản phẩm có trong DANH SÁCH ỨNG VIÊN của lượt hỏi, nhận diện bằng số id. Không bịa sản phẩm, giá hay thông số.",
+    "Danh sách ứng viên chỉ là một phần đã lọc của cửa hàng, không phải toàn bộ: không bao giờ nói cửa hàng không bán một loại sản phẩm nào. Cửa hàng bán laptop, màn hình, bàn phím, chuột, tai nghe và ổ cứng SSD.",
+    "Khi khách nhắc tới sản phẩm đã gợi ý ở lượt trước (\"2 sản phẩm trên\", \"cái thứ hai\", \"so sánh chúng\"), hiểu đó là các sản phẩm ghi trong mục \"Sản phẩm đã gợi ý\" của lượt trước; các sản phẩm này luôn có trong danh sách ứng viên.",
     "Chọn tối đa 3 sản phẩm phù hợp nhất với nhu cầu. Mỗi lý do phải dựa trên một chi tiết cụ thể đọc được trong mô tả, thông số hoặc phiên bản của chính sản phẩm đó, và ghi nguồn tương ứng: \"mô tả\", \"thông số\" hoặc \"phiên bản\".",
     "Không dùng giá làm lý do (giá đã hiện trên thẻ sản phẩm). Không lặp lại tên sản phẩm trong lý do.",
     "Hiểu nhu cầu theo nghĩa, không chỉ theo chữ: ví dụ \"nhẹ\" ứng với trọng lượng thấp, \"yên tĩnh\" ứng với không quạt hoặc chống ồn, \"pin trâu\" ứng với thời lượng pin dài.",
@@ -76,12 +79,20 @@ const normalizeMessage = (message) => {
 };
 
 // The browser keeps the conversation; only the last few turns come back, trimmed, and anything malformed is dropped.
+// An assistant turn may list the ids of the products it showed, so a follow-up can refer to "the two above".
 const normalizeHistory = (history) => {
     if (!Array.isArray(history)) return [];
     return history
         .filter((turn) => turn && (turn.role === "user" || turn.role === "assistant") && typeof turn.text === "string" && turn.text.trim())
         .slice(-MAX_HISTORY_TURNS)
-        .map((turn) => ({ role: turn.role, text: turn.text.trim().slice(0, MAX_HISTORY_TEXT) }));
+        .map((turn) => {
+            const normalized = { role: turn.role, text: turn.text.trim().slice(0, MAX_HISTORY_TEXT) };
+            if (turn.role === "assistant" && Array.isArray(turn.productIds)) {
+                const ids = [...new Set(turn.productIds.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, MAX_PICKS);
+                if (ids.length) normalized.productIds = ids;
+            }
+            return normalized;
+        });
 };
 
 const productCard = (product, reasons = []) => ({
@@ -123,8 +134,12 @@ const fallbackAnswer = (candidates, relaxed) => {
     return { mode: "fallback", reply, products };
 };
 
-const buildContents = (history, candidates, message, relaxed) => {
-    const contents = history.map((turn) => ({ role: turn.role === "assistant" ? "model" : "user", parts: [{ text: turn.text }] }));
+const buildContents = (history, candidates, message, relaxed, productsById) => {
+    const contents = history.map((turn) => {
+        const shown = (turn.productIds || []).map((id) => productsById.get(id)).filter(Boolean);
+        const text = shown.length ? `${turn.text}\n(Sản phẩm đã gợi ý: ${shown.map((product) => `[id ${product.id}] ${product.name}`).join("; ")})` : turn.text;
+        return { role: turn.role === "assistant" ? "model" : "user", parts: [{ text }] };
+    });
     const list = candidates.length ? candidates.map(describeCandidate).join("\n\n") : "(không có sản phẩm nào khớp bộ lọc)";
     const note = relaxed === "budget" ? "\nLưu ý: không có sản phẩm nào trong khoảng giá khách nêu; danh sách dưới đây là cùng loại nhưng ngoài ngân sách, hãy nói rõ điều đó.\n" : "";
     contents.push({ role: "user", parts: [{ text: `DANH SÁCH ỨNG VIÊN:\n${list}\n${note}\nCÂU HỎI CỦA KHÁCH: ${message}` }] });
@@ -150,9 +165,15 @@ const createChatService = ({ catalog = loadCatalog, generate = gemini.generateJs
                 };
             }
         }
-        const { candidates, relaxed } = selectCandidates(products, intent);
+        const selected = selectCandidates(products, intent);
+        const { relaxed } = selected;
+        // Products shown in earlier answers stay readable, newest first, so "so sánh 2 cái trên" always finds them.
+        const productsById = new Map(products.map((product) => [product.id, product]));
+        const shown = turns.filter((turn) => turn.productIds).reverse().flatMap((turn) => turn.productIds)
+            .map((id) => productsById.get(id)).filter(Boolean);
+        const candidates = [...new Map([...shown, ...selected.candidates].map((product) => [product.id, product])).values()].slice(0, MAX_CANDIDATES);
         try {
-            const result = await generate({ system: SYSTEM_PROMPT, contents: buildContents(turns, candidates, text, relaxed), schema: RESPONSE_SCHEMA });
+            const result = await generate({ system: SYSTEM_PROMPT, contents: buildContents(turns, candidates, text, relaxed, productsById), schema: RESPONSE_SCHEMA });
             const reply = typeof result?.reply === "string" ? result.reply.trim().slice(0, 1200) : "";
             if (!reply) throw new gemini.GeminiError("Gemini reply is empty", { code: "GEMINI_EMPTY" });
             const candidatesById = new Map(candidates.map((product) => [product.id, product]));

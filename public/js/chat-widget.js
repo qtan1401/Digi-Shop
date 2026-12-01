@@ -152,7 +152,9 @@
     const historyForApi = () => messages
         .filter((message) => message.role === "user" || message.role === "assistant")
         .slice(-HISTORY_TURNS)
-        .map((message) => ({ role: message.role, text: message.text }));
+        .map((message) => message.role === "assistant"
+            ? { role: message.role, text: message.text, productIds: (message.products || []).map((product) => product.id) }
+            : { role: message.role, text: message.text });
 
     async function ask(rawText) {
         const text = String(rawText || "").trim();

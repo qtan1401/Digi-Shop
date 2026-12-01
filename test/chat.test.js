@@ -190,3 +190,34 @@ test("administrators cannot use the shopping assistant", () => {
     blockAdminFromStorefront({ user: { role: "admin" }, path: "/api/chat", method: "POST" }, res, () => { status = "next"; });
     assert.equal(status, 403);
 });
+
+test("answer: 'the two above' keeps the products shown earlier readable even when the new question names no category", async () => {
+    let request;
+    const service = createChatService({
+        catalog: fakeCatalog,
+        generate: async (input) => { request = input; return { reply: "So sánh", picks: [{ productId: 302, reasons: [] }, { productId: 301, reasons: [] }] }; }
+    });
+    const result = await service.answer({
+        message: "ý tôi là cả 2 sản phẩm trên",
+        history: [
+            { role: "user", text: "pin lâu" },
+            { role: "assistant", text: "Gợi ý hai máy.", productIds: [301, 302, "x", -1] }
+        ]
+    });
+    assert.deepEqual(result.products.map(({ id }) => id), [302, 301]);
+    const prompt = request.contents.at(-1).parts[0].text;
+    assert.match(prompt, /\[id 301\]/);
+    assert.match(prompt, /\[id 302\]/);
+    assert.match(request.contents[1].parts[0].text, /Sản phẩm đã gợi ý: \[id 301\] MacBook Air M3 13 inch; \[id 302\] Laptop gaming 15 inch/);
+    assert.match(request.system, /không bao giờ nói cửa hàng không bán/);
+});
+
+test("candidates: a question without a category takes turns across categories instead of the cheapest items only", () => {
+    const many = [
+        ...Array.from({ length: 30 }, (_, index) => product({ id: 1000 + index, categorySlug: "mouse", minPrice: 100_000 + index, maxPrice: 100_000 + index })),
+        product({ id: 2000, categorySlug: "laptop", minPrice: 20_000_000, maxPrice: 20_000_000 })
+    ];
+    const { candidates } = selectCandidates(many, { categories: [], minPrice: null, maxPrice: null, keywords: [] }, 25);
+    assert.equal(candidates.length, 25);
+    assert.ok(candidates.some(({ id }) => id === 2000), "the laptop is not crowded out by cheaper mice");
+});

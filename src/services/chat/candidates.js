@@ -95,7 +95,21 @@ const selectCandidates = (products, intent, limit = 25) => {
         return { product, score: intent.keywords.filter((word) => text.includes(word)).length };
     });
     scored.sort((a, b) => b.score - a.score || a.product.minPrice - b.product.minPrice);
-    return { candidates: scored.slice(0, limit).map(({ product }) => product), relaxed };
+    let ranked = scored.map(({ product }) => product);
+    // No category named: take turns across categories so a vague question never sees only the cheapest accessories.
+    if (intent.categories.length === 0 && ranked.length > limit) {
+        const byCategory = new Map();
+        for (const product of ranked) {
+            if (!byCategory.has(product.categorySlug)) byCategory.set(product.categorySlug, []);
+            byCategory.get(product.categorySlug).push(product);
+        }
+        const queues = [...byCategory.values()];
+        ranked = [];
+        while (ranked.length < limit && queues.some((queue) => queue.length)) {
+            for (const queue of queues) if (queue.length && ranked.length < limit) ranked.push(queue.shift());
+        }
+    }
+    return { candidates: ranked.slice(0, limit), relaxed };
 };
 
 module.exports = { splitDescription, condense, loadCatalog, clearCatalogCache, selectCandidates };
