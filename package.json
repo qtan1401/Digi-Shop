@@ -16,7 +16,9 @@
     "db:reset:rollback-check": "node prisma/seed.js rollback-check",
     "db:setup": "npm run db:create && npm run db:migrate && npm run db:generate && npm run db:seed",
     "test": "node --require ./scripts/test-bootstrap.js --test",
-    "test:db": "node --env-file-if-exists=.env --test --test-concurrency=1 test-db/concurrency.db-test.js test-db/constraints.db-test.js test-db/dashboard.db-test.js test-db/payment-worker.db-test.js test-db/rate-limit.db-test.js test-db/review-events.db-test.js test-db/schema.db-test.js test-db/search.db-test.js test-db/seed.db-test.js"
+    "test:db": "node --env-file-if-exists=.env --test --test-concurrency=1 test-db/concurrency.db-test.js test-db/constraints.db-test.js test-db/dashboard.db-test.js test-db/payment-worker.db-test.js test-db/rate-limit.db-test.js test-db/review-events.db-test.js test-db/schema.db-test.js test-db/search.db-test.js test-db/seed.db-test.js",
+    "test:e2e": "playwright test",
+    "test:e2e:report": "playwright show-report"
   },
   "keywords": [],
   "author": "",
@@ -42,6 +44,7 @@
     "ws": "^8.22.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "prisma": "7.10.0"
   },
   "allowScripts": {

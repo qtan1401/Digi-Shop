@@ -9,3 +9,6 @@ data/product-images/*
 # Commit only seed fixtures; UUID-named runtime uploads remain ignored.
 !data/product-images/[0-9][0-9][0-9]-*
 .mcp.json
+test-results/
+playwright-report/
+blob-report/
