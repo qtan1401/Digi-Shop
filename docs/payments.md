@@ -12,9 +12,10 @@ Set these server-side variables; never place provider credentials in browser cod
 - `PAYMENT_ENV`: set to `sandbox` to use VNPay's sandbox (`sandbox.vnpayment.vn`) with test credentials; any other value or unset means production. In sandbox mode `VNPAY_PAY_URL` is ignored.
 - `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`: VNPay production credentials.
 - `VNPAY_PAY_URL`: production payment URL; use `https://pay.vnpay.vn/vpcpay.html`.
+- `VNPAY_BANK_CODE` (optional): forces one payment method on VNPay's page. Leave unset unless the merchant has it enabled.
 - `VNPAY_IPN_URL`: the public HTTPS URL `${APP_ORIGIN}/api/payments/vnpay/ipn`.
 
-VNPay's PAY integration creates a signed hosted payment URL with `vnp_BankCode=VNPAYQR`. Digi-Shop also displays a QR containing that URL for opening the payment page on another device. This is a link QR, not a direct bank-payment QR; payment still happens on VNPay's hosted page, which must support VNPAYQR for the merchant. Register the IPN URL in the VNPay merchant portal. Configure the public HTTPS `APP_ORIGIN` and IPN URL before accepting payments.
+VNPay's PAY integration creates a signed hosted payment URL. By default it carries no `vnp_BankCode`, so VNPay's own page lets the customer choose the method (QR, domestic card, international card). Set `VNPAY_BANK_CODE` (for example `VNPAYQR`) only when the merchant has that method enabled: forcing a method the merchant lacks makes the gateway answer "Ngân hàng thanh toán không được hỗ trợ". Digi-Shop also displays a QR containing that URL for opening the payment page on another device. This is a link QR, not a direct bank-payment QR; payment still happens on VNPay's hosted page. Register the IPN URL in the VNPay merchant portal. Configure the public HTTPS `APP_ORIGIN` and IPN URL before accepting payments.
 
 When deployed behind a reverse proxy (for example Railway), set `TRUST_PROXY` to the number of proxy hops (usually `1`) so VNPay receives the customer's IP address. Unset means no proxy is trusted; only set it when a proxy really sits in front of the app, otherwise clients can spoof their IP.
 

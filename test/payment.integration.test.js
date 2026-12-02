@@ -410,12 +410,39 @@ test("timely signed VNPay success marks the order paid idempotently", async () =
     assert.equal(state.productVariants.get(1).stock, 0);
 });
 
-test("VNPay retry API regenerates a hosted VNPAYQR payment URL for the same order", async () => {
-    const response = await fetch(`${baseUrl}/api/payments/orders/ORD-TEST-01/attempts`, {
-        method: "POST",
-        headers: { ...headersFor("user-test-01", "user", true), "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "VNPAY" })
-    });
+const retryVnpay = () => fetch(`${baseUrl}/api/payments/orders/ORD-TEST-01/attempts`, {
+    method: "POST",
+    headers: { ...headersFor("user-test-01", "user", true), "Content-Type": "application/json" },
+    body: JSON.stringify({ provider: "VNPAY" })
+});
+
+test("VNPay payment URL carries a bank code only when VNPAY_BANK_CODE is set, and stays correctly signed", async () => {
+    process.env.VNPAY_BANK_CODE = "VNPAYQR";
+    try {
+        const response = await retryVnpay();
+        assert.equal(response.status, 201, await response.clone().text());
+        const { data: attempt } = await response.json();
+        const paymentUrl = new URL(attempt.paymentUrl);
+        assert.equal(paymentUrl.searchParams.get("vnp_BankCode"), "VNPAYQR");
+        const signedParams = Object.fromEntries(paymentUrl.searchParams.entries());
+        const generatedSignature = signedParams.vnp_SecureHash;
+        delete signedParams.vnp_SecureHash;
+        assert.equal(generatedSignature, signVnPay(signedParams));
+    } finally {
+        delete process.env.VNPAY_BANK_CODE;
+    }
+
+    state = makeState(); // the first retry left a pending attempt on the order
+    process.env.VNPAY_BANK_CODE = "bad code!";
+    try {
+        assert.equal((await retryVnpay()).status, 502, "an invalid bank code never reaches the gateway");
+    } finally {
+        delete process.env.VNPAY_BANK_CODE;
+    }
+});
+
+test("VNPay retry API regenerates a hosted payment URL for the same order without forcing a payment method", async () => {
+    const response = await retryVnpay();
     assert.equal(response.status, 201, await response.clone().text());
     const { data: attempt } = await response.json();
     assert.equal(attempt.orderId, "ORD-TEST-01");
@@ -424,7 +451,7 @@ test("VNPay retry API regenerates a hosted VNPAYQR payment URL for the same orde
     const paymentUrl = new URL(attempt.paymentUrl);
     assert.equal(paymentUrl.origin, "https://pay.vnpay.vn");
     assert.equal(paymentUrl.pathname, "/vpcpay.html");
-    assert.equal(paymentUrl.searchParams.get("vnp_BankCode"), "VNPAYQR");
+    assert.equal(paymentUrl.searchParams.has("vnp_BankCode"), false, "VNPay lets the customer pick the method");
     assert.equal(paymentUrl.searchParams.get("vnp_TxnRef"), attempt.id);
     assert.equal(paymentUrl.searchParams.get("vnp_Amount"), "10000000");
     const signedParams = Object.fromEntries(paymentUrl.searchParams.entries());

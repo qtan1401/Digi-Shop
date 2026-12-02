@@ -151,6 +151,8 @@ const createPayment = ({ attempt, order, config } = {}) => {
         throw new Error("VNPay payment URL must use the production or sandbox endpoint");
     }
     const returnUrl = requireHttpsUrl(config.returnUrl, "return URL");
+    const bankCode = typeof config.bankCode === "string" && config.bankCode.trim() ? config.bankCode.trim() : null;
+    if (bankCode !== null && !/^[A-Za-z0-9_]{2,20}$/.test(bankCode)) throw new Error("Invalid VNPay bank code");
     const ipAddress = requireString(config.ipAddr, "client IP address");
     if (ipAddress.length > 45 || net.isIP(ipAddress) === 0) {
         throw new Error("Invalid VNPay client IP address");
@@ -166,7 +168,9 @@ const createPayment = ({ attempt, order, config } = {}) => {
         vnp_Command: "pay",
         vnp_TmnCode: tmnCode,
         vnp_Amount: String(amount * 100),
-        vnp_BankCode: "VNPAYQR",
+        // Optional. Without it VNPay's hosted page lets the customer pick the method; forcing one the merchant has not
+        // enabled (e.g. VNPAYQR) makes the gateway answer "Ngân hàng thanh toán không được hỗ trợ".
+        ...(bankCode ? { vnp_BankCode: bankCode } : {}),
         vnp_CreateDate: formatVnTime(new Date()),
         vnp_CurrCode: "VND",
         vnp_IpAddr: ipAddress,

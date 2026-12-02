@@ -50,6 +50,7 @@ const providerConfig = (provider, attempt, request) => {
         hashSecret: process.env.VNPAY_HASH_SECRET,
         payUrl: isSandbox() ? "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html" : (process.env.VNPAY_PAY_URL || "https://pay.vnpay.vn/vpcpay.html"),
         returnUrl,
+        bankCode: process.env.VNPAY_BANK_CODE,
         ipAddr: String(request?.ip || "").replace(/^::ffff:/, "")
     };
     if (!config.tmnCode || !config.hashSecret || !process.env.VNPAY_IPN_URL) {
