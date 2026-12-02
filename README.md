@@ -61,7 +61,6 @@ Chạy thử cụm 3 instance trên máy (xem [docs/scaling.md](docs/scaling.md)
 ```bash
 npm run cluster            # 3 instance (cổng 3101–3103) và load balancer (cổng 8080)
 npm run cluster:smoke      # 30 yêu cầu, thấy local-1, local-2, local-3
-npm run cluster:ratelimit  # giới hạn đăng nhập dùng chung giữa các instance
 ```
 
 Muốn mở web qua cổng 8080, thêm `http://localhost:8080` vào `APP_ORIGIN`. Bản Render miễn phí chỉ có một instance.
