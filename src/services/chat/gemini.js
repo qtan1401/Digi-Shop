@@ -43,11 +43,17 @@ const generateJson = async ({ system, contents, schema, temperature = 0.3, timeo
         });
     } catch (error) {
         const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
-        throw new GeminiError(timedOut ? "Gemini timed out" : "Gemini request failed", { code: timedOut ? "GEMINI_TIMEOUT" : "GEMINI_FAILED" });
+        const detail = error?.cause?.code || error?.code || error?.name || "NETWORK";
+        throw new GeminiError(timedOut ? "Gemini timed out" : `Gemini request failed (${detail})`, { code: timedOut ? "GEMINI_TIMEOUT" : "GEMINI_FAILED" });
     }
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
-        throw new GeminiError(`Gemini HTTP ${response.status}`, {
+        const apiStatus = typeof payload?.error?.status === "string" ? payload.error.status : "";
+        const apiMessage = typeof payload?.error?.message === "string"
+            ? payload.error.message.replaceAll(apiKey, "[redacted]").replace(/AIza[0-9A-Za-z_-]+/g, "[redacted]").slice(0, 200)
+            : "";
+        const detail = [apiStatus, apiMessage].filter(Boolean).join(": ");
+        throw new GeminiError(`Gemini HTTP ${response.status}${detail ? ` (${detail})` : ""}`, {
             status: response.status,
             code: response.status === 429 ? "GEMINI_QUOTA" : "GEMINI_FAILED"
         });

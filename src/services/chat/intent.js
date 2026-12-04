@@ -77,13 +77,15 @@ const parseBudget = (text) => {
 };
 
 const containsWord = (folded, word) => new RegExp(`(^|[^a-z0-9])${word.replace(/\s+/g, "\\s+")}($|[^a-z0-9])`).test(folded);
+const SUBSTRING_CATEGORY_WORDS = new Set(["laptop", "macbook", "notebook", "ultrabook", "keyboard", "headphone", "headset", "earphone", "earbud", "monitor"]);
+const matchesCategoryWord = (folded, word) => containsWord(folded, word) || (SUBSTRING_CATEGORY_WORDS.has(word) && folded.includes(word));
 
 const detectCategories = (text, categories = []) => {
     const folded = fold(text);
     const found = new Set();
     for (const category of categories) {
         const words = [...(CATEGORY_WORDS[category.slug] || []), fold(category.name), fold(category.slug).replace(/-/g, " ")];
-        if (words.some((word) => word && containsWord(folded, word))) found.add(category.slug);
+        if (words.some((word) => word && matchesCategoryWord(folded, word))) found.add(category.slug);
     }
     // "laptop màn hình đẹp": the screen is an attribute of the laptop, not a separate monitor.
     if (found.has("laptop") && found.has("monitor") && !containsWord(folded, "monitor") && !containsWord(folded, "man hinh roi")) {

@@ -47,6 +47,7 @@ test("categories: shopper words map to category slugs; a laptop's screen is not 
     assert.deepEqual(detectCategories("chuột không dây và bàn phím", CATEGORIES).sort(), ["keyboard", "mouse"]);
     assert.deepEqual(detectCategories("laptop màn hình đẹp", CATEGORIES), ["laptop"]);
     assert.deepEqual(detectCategories("màn hình 27 inch cho lập trình", CATEGORIES), ["monitor"]);
+    assert.deepEqual(detectCategories("các mayslaptop dưới 35tr phù hợp sinh viên", CATEGORIES), ["laptop"]);
     assert.deepEqual(detectCategories("tư vấn giúp mình", CATEGORIES), []);
     assert.ok(!extractKeywords("toi can laptop duoi 3tr").includes("3tr"));
 });
@@ -180,6 +181,13 @@ test("Gemini client: sends the key only in a header, asks for JSON and reports q
     await assert.rejects(
         generateJson({ system: "s", contents: [], schema: {}, env, fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({}) }) }),
         (error) => error.code === "GEMINI_QUOTA" && !error.message.includes("secret-test-key")
+    );
+    await assert.rejects(
+        generateJson({
+            system: "s", contents: [], schema: {}, env,
+            fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: { status: "FAILED_PRECONDITION", message: "Bad request with secret-test-key" } }) })
+        }),
+        (error) => error.code === "GEMINI_FAILED" && error.message.includes("HTTP 400") && error.message.includes("FAILED_PRECONDITION") && !error.message.includes("secret-test-key")
     );
     await assert.rejects(generateJson({ system: "s", contents: [], schema: {}, env: {} }), (error) => error.code === "GEMINI_NOT_CONFIGURED");
 });

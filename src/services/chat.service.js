@@ -189,7 +189,12 @@ const createChatService = ({ catalog = loadCatalog, generate = gemini.generateJs
             const candidatesById = new Map(candidates.map((product) => [product.id, product]));
             return { mode: "ai", reply, products: sanitizePicks(result.picks, candidatesById) };
         } catch (error) {
-            if (error?.code !== "GEMINI_NOT_CONFIGURED") logger.warn(`[chat] AI unavailable (${error?.code || "ERROR"}): falling back to filtered products`);
+            if (error?.code !== "GEMINI_NOT_CONFIGURED") {
+                const detail = typeof error?.message === "string"
+                    ? error.message.replace(/AIza[0-9A-Za-z_-]+|key=[^&\s]+/gi, "[redacted]")
+                    : "";
+                logger.warn(`[chat] AI unavailable (${error?.code || "ERROR"}${detail ? `: ${detail}` : ""}): falling back to filtered products`);
+            }
             return fallbackAnswer(candidates, relaxed);
         }
     }
