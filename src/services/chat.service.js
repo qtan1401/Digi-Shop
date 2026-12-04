@@ -4,6 +4,7 @@
 const { readIntent } = require("./chat/intent");
 const { loadCatalog, selectCandidates } = require("./chat/candidates");
 const gemini = require("./chat/gemini");
+const groq = require("./chat/groq");
 
 const MAX_MESSAGE_LENGTH = 500;
 const MAX_HISTORY_TURNS = 6;
@@ -153,7 +154,9 @@ const buildContents = (history, candidates, message, relaxed, productsById, disc
     return contents;
 };
 
-const createChatService = ({ catalog = loadCatalog, generate = gemini.generateJson, logger = console } = {}) => ({
+const defaultGenerate = (input) => (groq.readConfig().apiKey ? groq.generateJson(input) : gemini.generateJson(input));
+
+const createChatService = ({ catalog = loadCatalog, generate = defaultGenerate, logger = console } = {}) => ({
     async answer({ message, history } = {}) {
         const text = normalizeMessage(message);
         const turns = normalizeHistory(history);
@@ -189,9 +192,9 @@ const createChatService = ({ catalog = loadCatalog, generate = gemini.generateJs
             const candidatesById = new Map(candidates.map((product) => [product.id, product]));
             return { mode: "ai", reply, products: sanitizePicks(result.picks, candidatesById) };
         } catch (error) {
-            if (error?.code !== "GEMINI_NOT_CONFIGURED") {
+            if (error?.code !== "GEMINI_NOT_CONFIGURED" && error?.code !== "GROQ_NOT_CONFIGURED") {
                 const detail = typeof error?.message === "string"
-                    ? error.message.replace(/AIza[0-9A-Za-z_-]+|key=[^&\s]+/gi, "[redacted]")
+                    ? error.message.replace(/AIza[0-9A-Za-z_-]+|gsk_[0-9A-Za-z_-]+|key=[^&\s]+/gi, "[redacted]")
                     : "";
                 logger.warn(`[chat] AI unavailable (${error?.code || "ERROR"}${detail ? `: ${detail}` : ""}): falling back to filtered products`);
             }
