@@ -36,6 +36,12 @@ const JSON_FORMAT_INSTRUCTION =
 
 const KEY_REDACT_PATTERN = /(?:gsk_|github_pat_|ghp_|sk-or-v1-|sk-)[0-9A-Za-z_-]+/g;
 
+const extractJsonText = (raw) => {
+    const trimmed = String(raw || "").trim();
+    const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+    return fenced ? fenced[1].trim() : trimmed;
+};
+
 class GroqError extends Error {
     constructor(message, { status = null, code = "GROQ_FAILED" } = {}) {
         super(message);
@@ -70,21 +76,23 @@ const toMessages = (system, contents) => [
 ];
 
 const generateJson = async ({ system, contents, temperature = 0.3, timeoutMs = DEFAULT_TIMEOUT_MS, fetchImpl = fetch, env = process.env }) => {
-    const { name, codePrefix, url, apiKey, model } = readConfig(env);
+    const { id, name, codePrefix, url, apiKey, model } = readConfig(env);
     if (!apiKey) throw new GroqError(`${name} API key is not set`, { code: `${codePrefix}_NOT_CONFIGURED` });
+    const body = {
+        model,
+        messages: toMessages(system, contents),
+        temperature,
+        max_tokens: id === "openrouter" ? 2048 : 1024,
+        response_format: { type: "json_object" }
+    };
+    if (id === "openrouter") body.reasoning = { effort: "low", exclude: true };
     let response;
     try {
         response = await fetchImpl(url, {
             method: "POST",
             headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-            body: JSON.stringify({
-                model,
-                messages: toMessages(system, contents),
-                temperature,
-                max_tokens: 1024,
-                response_format: { type: "json_object" }
-            }),
-            signal: AbortSignal.timeout(timeoutMs)
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(id === "openrouter" ? Math.max(timeoutMs, 25_000) : timeoutMs)
         });
     } catch (error) {
         const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
@@ -103,8 +111,8 @@ const generateJson = async ({ system, contents, temperature = 0.3, timeoutMs = D
             code: response.status === 429 ? `${codePrefix}_QUOTA` : `${codePrefix}_FAILED`
         });
     }
-    const text = payload?.choices?.[0]?.message?.content || "";
-    if (!text.trim()) throw new GroqError(`${name} returned no text`, { code: `${codePrefix}_EMPTY` });
+    const text = extractJsonText(payload?.choices?.[0]?.message?.content);
+    if (!text) throw new GroqError(`${name} returned no text`, { code: `${codePrefix}_EMPTY` });
     try {
         return JSON.parse(text);
     } catch {
