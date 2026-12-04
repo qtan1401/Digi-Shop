@@ -225,6 +225,31 @@ test("Groq client: sends Bearer key in header, requests json_object and redacts 
         (error) => error.code === "GROQ_FAILED" && error.message.includes("HTTP 401") && !error.message.includes("gsk_secret_test_key")
     );
     await assert.rejects(generateGroqJson({ system: "s", contents: [], env: {} }), (error) => error.code === "GROQ_NOT_CONFIGURED");
+
+    let ghCall;
+    const ghOk = await generateGroqJson({
+        system: "sys", contents: [{ role: "user", parts: [{ text: "hi" }] }],
+        env: { GITHUB_MODELS_TOKEN: "github_pat_secret_123" },
+        fetchImpl: async (url, init) => {
+            ghCall = { url, init };
+            return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: "{\"reply\":\"gh\",\"picks\":[]}" } }] }) };
+        }
+    });
+    assert.deepEqual(ghOk, { reply: "gh", picks: [] });
+    assert.equal(ghCall.url, "https://models.github.ai/inference/chat/completions");
+    assert.equal(JSON.parse(ghCall.init.body).model, "openai/gpt-4o-mini");
+
+    let orCall;
+    const orOk = await generateGroqJson({
+        system: "sys", contents: [{ role: "user", parts: [{ text: "hi" }] }],
+        env: { OPENROUTER_API_KEY: "sk-or-v1-secret" },
+        fetchImpl: async (url, init) => {
+            orCall = { url, init };
+            return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: "{\"reply\":\"or\",\"picks\":[]}" } }] }) };
+        }
+    });
+    assert.deepEqual(orOk, { reply: "or", picks: [] });
+    assert.equal(orCall.url, "https://openrouter.ai/api/v1/chat/completions");
 });
 
 test("administrators cannot use the shopping assistant", () => {

@@ -192,9 +192,9 @@ const createChatService = ({ catalog = loadCatalog, generate = defaultGenerate, 
             const candidatesById = new Map(candidates.map((product) => [product.id, product]));
             return { mode: "ai", reply, products: sanitizePicks(result.picks, candidatesById) };
         } catch (error) {
-            if (error?.code !== "GEMINI_NOT_CONFIGURED" && error?.code !== "GROQ_NOT_CONFIGURED") {
+            if (!/_NOT_CONFIGURED$/.test(error?.code || "")) {
                 const detail = typeof error?.message === "string"
-                    ? error.message.replace(/AIza[0-9A-Za-z_-]+|gsk_[0-9A-Za-z_-]+|key=[^&\s]+/gi, "[redacted]")
+                    ? error.message.replace(/AIza[0-9A-Za-z_-]+|(?:gsk_|github_pat_|ghp_|sk-or-v1-|sk-)[0-9A-Za-z_-]+|key=[^&\s]+/gi, "[redacted]")
                     : "";
                 logger.warn(`[chat] AI unavailable (${error?.code || "ERROR"}${detail ? `: ${detail}` : ""}): falling back to filtered products`);
             }
