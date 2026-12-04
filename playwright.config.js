@@ -43,10 +43,7 @@ module.exports = defineConfig({
             SMTP_HOST: "127.0.0.1",
             SMTP_PORT: "9",
             SMTP_SECURE: "false",
-            GEMINI_API_KEY: "",
-            GROQ_API_KEY: "",
-            GITHUB_MODELS_TOKEN: "",
-            OPENROUTER_API_KEY: ""
+            GEMINI_API_KEY: ""
         }
     }
 });
